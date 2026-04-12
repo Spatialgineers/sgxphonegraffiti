@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>SGX Spatial Graffiti (WebXR Bare-Metal Core)</title>
+  <title>SGX Spatial Graffiti (Safari Raycaster Core)</title>
   
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } }</script>
@@ -12,20 +12,6 @@
     body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #050505; touch-action: none; overscroll-behavior: none; }
     #root { width: 100%; height: 100%; }
     .color-picker-custom .react-colorful { width: 100%; height: 120px; border-radius: 12px; }
-    /* Estilizar el botón nativo de Three.js para que no parezca un botón por defecto */
-    #ARButton {
-        background-color: #FDCC0D !important;
-        color: #000 !important;
-        font-family: 'Inter', sans-serif !important;
-        font-weight: 900 !important;
-        text-transform: uppercase !important;
-        letter-spacing: 0.1em !important;
-        border-radius: 16px !important;
-        padding: 20px !important;
-        border: none !important;
-        bottom: 40px !important;
-        box-shadow: 0 10px 30px rgba(253,204,13,0.3) !important;
-    }
   </style>
 
   <script type="importmap">
@@ -36,7 +22,6 @@
         "react-dom": "https://esm.sh/react-dom@18.2.0",
         "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
         "three": "https://esm.sh/three@0.160.0",
-        "three/addons/": "https://esm.sh/three@0.160.0/examples/jsm/",
         "@react-three/fiber": "https://esm.sh/@react-three/fiber@8.15.12?external=react,react-dom,three",
         "@react-three/drei": "https://esm.sh/@react-three/drei@9.96.1?external=react,react-dom,three,@react-three/fiber",
         "@react-three/postprocessing": "https://esm.sh/@react-three/postprocessing@2.16.0?external=react,react-dom,three,@react-three/fiber",
@@ -56,7 +41,6 @@
     import React, { useEffect, useRef, useState, useMemo } from 'react';
     import { createRoot } from 'react-dom/client';
     import * as THREE from 'three';
-    import { ARButton } from 'three/addons/webxr/ARButton.js';
     import { Canvas, useFrame } from '@react-three/fiber';
     import { OrbitControls, PerspectiveCamera, Grid } from '@react-three/drei';
     import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
@@ -64,11 +48,11 @@
     import { Peer } from 'peerjs';
     import { QRCodeSVG } from 'qrcode.react';
     import { HexColorPicker } from 'react-colorful';
-    import { Trash2, Palette, Sliders, Droplets, Activity, Sun, Sparkle, Wind } from 'lucide-react';
+    import { Trash2, Crosshair, Wind, Palette, Sliders, Droplets, Activity, Sun, Sparkle, Settings2, Move3D } from 'lucide-react';
 
     const BRAND = { YELLOW: '#FDCC0D', BLUE: '#32527B', BLACK: '#0A0A0A', NEON: '#E3FF00' };
 
-    // --- SPRAY MATH & RENDERER (El Muro - Intacto y hermoso) ---
+    // --- SPRAY ENGINE (Intacto) ---
     const SPRAY_TEXTURE = (() => {
       const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
       const ctx = canvas.getContext('2d');
@@ -145,9 +129,16 @@
       return <mesh ref={meshRef}><meshBasicMaterial color={strokeState.color} transparent opacity={0.8} /></mesh>;
     };
 
-    const CursorCan = ({ posRef, color, isDrawing }) => {
+    const CursorCan = ({ posRef, color, isDrawing, depthZ }) => {
       const meshRef = useRef();
-      useFrame(() => { if (meshRef.current && posRef.current) meshRef.current.position.lerp(posRef.current, 0.4); });
+      useFrame(() => { 
+          if (meshRef.current && posRef.current) {
+              meshRef.current.position.lerp(posRef.current, 0.4); 
+              // El tamaño del cursor cambia según la distancia Z para dar feedback visual
+              const scale = Math.max(0.2, depthZ / 15);
+              meshRef.current.scale.set(scale, scale, scale);
+          }
+      });
       return <mesh ref={meshRef}><sphereGeometry args={[0.3, 16, 16]} /><meshBasicMaterial color={color} wireframe={!isDrawing} transparent opacity={0.6}/></mesh>;
     };
 
@@ -165,11 +156,23 @@
       const currentStrokeRef = useRef([]);
       const isDrawingRef = useRef(false);
 
-      const ctrlStateRef = useRef({ color: BRAND.NEON, size: 0.05, brushType: 'fat', opacity: 0.8, scatter: 1.0, dripIntensity: 1.0, textureSize: 0.5, bloomIntensity: 1.5 });
+      const ctrlStateRef = useRef({ color: BRAND.NEON, size: 0.05, brushType: 'fat', opacity: 0.8, scatter: 1.0, dripIntensity: 1.0, textureSize: 0.5, bloomIntensity: 1.5, wallDistance: 20 });
       const [ctrlState, setCtrlState] = useState(ctrlStateRef.current);
 
-      // Multiplicador espacial (Ajusta esto si quieres que un movimiento pequeño en AR pinte mucho en el Muro)
-      const scaleMultiplier = 15.0; 
+      // --- QUATERNION RAYCASTER SYSTEM ---
+      const baseQuaternionRef = useRef(new THREE.Quaternion());
+      const virtualCanQuat = new THREE.Quaternion();
+      const raycaster = new THREE.Raycaster();
+      const wallPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0); // Muro en Z=0
+
+      const eulerToQuaternion = (alpha, beta, gamma) => {
+          const a = THREE.MathUtils.degToRad(alpha);
+          const b = THREE.MathUtils.degToRad(beta);
+          const c = THREE.MathUtils.degToRad(gamma);
+          // 'YXZ' mapping standard for device orientation
+          const euler = new THREE.Euler(b, a, -c, 'YXZ');
+          return new THREE.Quaternion().setFromEuler(euler);
+      };
 
       useEffect(() => {
         const peer = new Peer();
@@ -182,14 +185,39 @@
               setCtrlState(ctrlStateRef.current);
             }
 
-            if (data.type === 'ar_pose') {
-              // Recibimos la posición relativa desde la lata
-              const targetX = data.x * scaleMultiplier; 
-              const targetY = data.y * scaleMultiplier;
-              const targetZ = data.z * scaleMultiplier; 
+            if (data.type === 'calibrate') {
+               // Fijar el centro absoluto. Invertimos el quaternion para usarlo como offset.
+               baseQuaternionRef.current = eulerToQuaternion(data.alpha, data.beta, data.gamma).invert();
+            }
 
-              posRef.current.set(targetX, targetY, targetZ);
+            if (data.type === 'imu') {
+              // 1. Obtener la rotación actual del celular
+              const currentQuat = eulerToQuaternion(data.alpha, data.beta, data.gamma);
+              
+              // 2. Calcular la diferencia exacta desde que apretaste "Calibrar" (Adiós Gimbal Lock)
+              virtualCanQuat.copy(currentQuat).multiply(baseQuaternionRef.current);
 
+              // 3. Posicionar nuestra "lata virtual" en base al slider de profundidad del usuario
+              const origin = new THREE.Vector3(0, 0, ctrlStateRef.current.wallDistance);
+              
+              // 4. Disparar el láser hacia adelante (-Z) aplicando la rotación de la muñeca
+              const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(virtualCanQuat).normalize();
+              raycaster.set(origin, direction);
+
+              // 5. Encontrar dónde choca el láser con el muro
+              const hitPoint = new THREE.Vector3();
+              raycaster.ray.intersectPlane(wallPlane, hitPoint);
+
+              if (hitPoint) {
+                 // Suavizado del puntero (Lerp) para matar la vibración natural de la mano
+                 posRef.current.lerp(hitPoint, 0.5);
+
+                 // Restringir a los bordes visuales para que no se pierda en el infinito
+                 posRef.current.x = Math.max(-50, Math.min(50, posRef.current.x));
+                 posRef.current.y = Math.max(-30, Math.min(30, posRef.current.y));
+              }
+
+              // --- LÓGICA DE PINTURA ---
               const isSpraying = data.isSpraying;
               
               if (isSpraying && !isDrawingRef.current) {
@@ -207,12 +235,13 @@
 
               if (isDrawingRef.current) {
                 const lp = currentStrokeRef.current[currentStrokeRef.current.length - 1];
-                if (!lp || Math.sqrt(Math.pow(posRef.current.x - lp.x, 2) + Math.pow(posRef.current.y - lp.y, 2) + Math.pow(posRef.current.z - lp.z, 2)) > 0.05) {
-                   currentStrokeRef.current.push({ x: posRef.current.x, y: posRef.current.y, z: posRef.current.z });
+                if (!lp || Math.sqrt(Math.pow(posRef.current.x - lp.x, 2) + Math.pow(posRef.current.y - lp.y, 2)) > 0.05) {
+                   currentStrokeRef.current.push({ x: posRef.current.x, y: posRef.current.y, z: 0 });
                    setActivePoints([...currentStrokeRef.current]);
                 }
               }
             }
+
             if (data.type === 'clear') { strokesRef.current = []; setStrokes([]); currentStrokeRef.current = []; setActivePoints([]); }
           });
           conn.on('close', () => setClientConnected(false));
@@ -234,7 +263,7 @@
 
               {strokes.map((s, i) => <GraffitiStroke key={i} stroke={s} />)}
               <ActiveStroke points={activePoints} strokeState={ctrlState} />
-              <CursorCan posRef={posRef} color={ctrlState.color} isDrawing={isDrawingRef.current} />
+              <CursorCan posRef={posRef} color={ctrlState.color} isDrawing={isDrawingRef.current} depthZ={ctrlState.wallDistance} />
 
               <EffectComposer>
                 <Bloom luminanceThreshold={0.4} mipmapBlur intensity={ctrlState.bloomIntensity} radius={0.6} />
@@ -246,7 +275,7 @@
           <div className="absolute top-4 left-4 z-20">
             <div className="bg-[#1a1a1a]/80 backdrop-blur-xl border-l-4 border-l-[#FDCC0D] border border-white/5 p-2 rounded-r-lg">
               <h1 className="text-sm font-black uppercase leading-none">Spatial<span className="text-[#FDCC0D]">gineers</span></h1>
-              <p className="text-[6px] text-neutral-500 uppercase font-bold mt-0.5 tracking-[0.2em]">Tier 1: Bare-Metal WebXR</p>
+              <p className="text-[6px] text-neutral-500 uppercase font-bold mt-0.5 tracking-[0.2em]">Quaternion Raycaster Core</p>
             </div>
           </div>
 
@@ -254,8 +283,8 @@
             {!clientConnected && peerId && (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
                 <div className="bg-[#111] border border-white/10 p-8 rounded-3xl flex flex-col items-center">
-                  <h2 className="text-xl font-black uppercase tracking-tighter mb-2">Conecta Lata XR</h2>
-                  <p className="text-[10px] text-neutral-500 mb-6 font-bold tracking-widest text-center">Compatible WebXR Viewer</p>
+                  <h2 className="text-xl font-black uppercase tracking-tighter mb-2">Conecta Lata (iOS Native)</h2>
+                  <p className="text-[10px] text-neutral-500 mb-6 font-bold tracking-widest text-center">Fricción Cero en Safari</p>
                   <div className="bg-white p-3 rounded-xl mb-4"><QRCodeSVG value={joinUrl} size={200} /></div>
                 </div>
               </motion.div>
@@ -266,14 +295,17 @@
     };
 
     // ==========================================
-    // LA LATA (MÓVIL / HARDWARE CONTROLADO)
+    // LA LATA (MÓVIL SAFARI NATIVO)
     // ==========================================
     const MobileController = ({ hostId }) => {
       const [connected, setConnected] = useState(false);
+      const [isSpraying, setIsSpraying] = useState(false);
+      const [showSettings, setShowSettings] = useState(false);
+      const [engineActive, setEngineActive] = useState(false);
+      
       const connRef = useRef(null);
-      const canvasContainerRef = useRef(null);
 
-      // Estado del creador
+      // --- ESTADO CREADOR ---
       const [color, setColor] = useState(BRAND.NEON);
       const [brushType, setBrushType] = useState('fat');
       const [size, setSize] = useState(0.05);
@@ -282,10 +314,11 @@
       const [opacity, setOpacity] = useState(0.8);
       const [textureSize, setTextureSize] = useState(0.5);
       const [bloomIntensity, setBloomIntensity] = useState(1.5);
+      const [wallDistance, setWallDistance] = useState(20); // Profundidad Z Virtual
 
       useEffect(() => { 
-        if(connRef.current) connRef.current.send({ type: 'state', state: { color, brushType, size, dripIntensity, scatter, opacity, textureSize, bloomIntensity } });
-      }, [color, brushType, size, dripIntensity, scatter, opacity, textureSize, bloomIntensity]);
+        if(connRef.current) connRef.current.send({ type: 'state', state: { color, brushType, size, dripIntensity, scatter, opacity, textureSize, bloomIntensity, wallDistance } });
+      }, [color, brushType, size, dripIntensity, scatter, opacity, textureSize, bloomIntensity, wallDistance]);
 
       useEffect(() => {
         const peer = new Peer();
@@ -293,77 +326,40 @@
           const conn = peer.connect(hostId);
           conn.on('open', () => {
             setConnected(true); connRef.current = conn;
-            conn.send({ type: 'state', state: { color, brushType, size, dripIntensity, scatter, opacity, textureSize, bloomIntensity } });
+            conn.send({ type: 'state', state: { color, brushType, size, dripIntensity, scatter, opacity, textureSize, bloomIntensity, wallDistance } });
           });
         });
-
-        // --- BARE METAL THREE.JS XR INIT (El Bypass de Mozilla) ---
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
-        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-        
-        renderer.setPixelRatio(window.devicePixelRatio);
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.xr.enabled = true;
-        
-        if (canvasContainerRef.current) {
-            canvasContainerRef.current.appendChild(renderer.domElement);
-        }
-
-        // Creamos el botón nativo de Three.js (Cero fallos con Mozilla)
-        const arBtn = ARButton.createButton(renderer, { requiredFeatures: ['local'] });
-        document.body.appendChild(arBtn);
-
-        // Control del Gatillo (La pantalla entera)
-        const controller = renderer.xr.getController(0);
-        scene.add(controller);
-
-        let isSpraying = false;
-        // En WebXR Viewer, tocar la pantalla dispara 'selectstart'
-        controller.addEventListener('selectstart', () => { isSpraying = true; });
-        controller.addEventListener('selectend', () => { isSpraying = false; });
-
-        let anchorSet = false;
-        let anchorPos = new THREE.Vector3();
-
-        renderer.setAnimationLoop(() => {
-            if (renderer.xr.isPresenting && connRef.current) {
-                // Ocultar la UI de HTML cuando estamos en AR
-                document.getElementById('mobile-ui-panel').style.display = 'none';
-
-                const camPos = renderer.xr.getCamera(camera).position;
-
-                // El Ancla se setea automáticamente en el primer frame de AR
-                if (!anchorSet && (camPos.x !== 0 || camPos.y !== 0 || camPos.z !== 0)) {
-                    anchorPos.copy(camPos);
-                    anchorSet = true;
-                }
-
-                if (anchorSet) {
-                    connRef.current.send({
-                        type: 'ar_pose',
-                        x: camPos.x - anchorPos.x,
-                        y: camPos.y - anchorPos.y,
-                        z: camPos.z - anchorPos.z,
-                        isSpraying: isSpraying
-                    });
-                }
-            } else {
-                // Mostrar la UI cuando no estamos en AR
-                const panel = document.getElementById('mobile-ui-panel');
-                if(panel) panel.style.display = 'flex';
-                anchorSet = false; // Resetear ancla si sale
-            }
-            renderer.render(scene, camera);
-        });
-
-        return () => {
-          peer.destroy();
-          renderer.setAnimationLoop(null);
-          if (arBtn.parentNode) arBtn.parentNode.removeChild(arBtn);
-          if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
-        };
+        return () => peer.destroy();
       }, [hostId]);
+
+      const isSprayingRef = useRef(isSpraying);
+      useEffect(() => { isSprayingRef.current = isSpraying; }, [isSpraying]);
+
+      const startSensors = () => {
+        setEngineActive(true);
+        window.addEventListener('deviceorientation', handleOrientation);
+      };
+
+      const handleOrientation = (e) => {
+        if (!connRef.current || e.alpha === null) return;
+        connRef.current.send({ 
+           type: 'imu', 
+           alpha: e.alpha, 
+           beta: e.beta, 
+           gamma: e.gamma, 
+           isSpraying: isSprayingRef.current 
+        });
+      };
+
+      const calibrateCenter = () => {
+        if (!connRef.current) return;
+        // Un simple handler de 1 frame para agarrar la posición actual y enviarla como calibración
+        const handler = (e) => {
+          connRef.current.send({ type: 'calibrate', alpha: e.alpha, beta: e.beta, gamma: e.gamma });
+          window.removeEventListener('deviceorientation', handler);
+        };
+        window.addEventListener('deviceorientation', handler, { once: true });
+      };
 
       const SliderRow = ({ icon: Icon, label, min, max, step, value, setter }) => (
         <div className="flex items-center gap-3">
@@ -375,47 +371,80 @@
         </div>
       );
 
+      if (!engineActive) {
+        return (
+          <div className="w-full h-screen bg-[#050505] flex flex-col items-center justify-center p-8 text-white">
+             <div className="mb-6 p-4 bg-[#FDCC0D]/10 rounded-full border border-[#FDCC0D]/30"><Move3D className="w-12 h-12 text-[#FDCC0D]"/></div>
+             <h2 className="text-xl font-black uppercase text-center mb-2">Raycaster Core</h2>
+             <p className="text-[10px] text-neutral-400 text-center mb-8 uppercase tracking-widest">Motor matemático de Cuaterniones.<br/>Inmune al Gimbal Lock.</p>
+             <button onClick={async () => {
+                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                  const perm = await DeviceOrientationEvent.requestPermission();
+                  if (perm === 'granted') startSensors();
+                } else startSensors();
+             }} className="w-full py-4 bg-[#FDCC0D] text-black font-black uppercase text-xs rounded-xl shadow-[0_0_20px_rgba(253,204,13,0.3)]">
+               Dar Permiso a Safari
+             </button>
+          </div>
+        );
+      }
+
       return (
-        <div className="w-full h-screen bg-[#050505] text-white flex flex-col select-none touch-none relative overflow-hidden">
+        <div className="w-full h-screen bg-[#050505] text-white flex flex-col select-none overflow-hidden touch-none relative">
           
-          {/* Contenedor WebGL Puro */}
-          <div ref={canvasContainerRef} className="absolute inset-0 z-0 pointer-events-none"></div>
+          <div className="p-3 flex justify-between items-center bg-[#111] border-b border-white/5 z-10">
+            <div className={`text-[9px] font-black uppercase tracking-widest ${connected ? 'text-emerald-400' : 'text-red-400'}`}>
+              {connected ? 'Safari P2P Activo' : 'Buscando Muro...'}
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => setShowSettings(!showSettings)} className={`p-2 rounded-lg border ${showSettings ? 'bg-[#FDCC0D] text-black border-[#FDCC0D]' : 'bg-[#1a1a1a] text-neutral-400 border-white/10'}`}><Settings2 className="w-4 h-4" /></button>
+              <button onClick={() => connRef.current?.send({type: 'clear'})} className="p-2 bg-red-500/10 text-red-500 border border-red-500/30 rounded-lg"><Trash2 className="w-4 h-4"/></button>
+            </div>
+          </div>
 
-          {/* Panel de UI (Desaparece al entrar a AR) */}
-          <div id="mobile-ui-panel" className="absolute inset-0 z-10 flex flex-col p-3 gap-3 bg-[#050505] overflow-y-auto pb-32">
-            
-            <div className="flex justify-between items-center mb-2">
-              <div className={`text-[9px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg border ${connected ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' : 'text-red-400 border-red-500/30 bg-red-500/10'}`}>
-                {connected ? 'Enlazado al Muro' : 'Buscando...'}
-              </div>
-              <button onClick={() => connRef.current?.send({type: 'clear'})} className="p-2 bg-red-500/10 text-red-500 border border-red-500/30 rounded-lg">
-                 <Trash2 className="w-4 h-4"/>
+          <div className="flex-1 flex flex-col p-3 gap-3 relative overflow-y-auto">
+            <AnimatePresence>
+              {showSettings && (
+                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="flex flex-col gap-3 overflow-hidden shrink-0">
+                  <div className="bg-[#1a1a1a] p-3 rounded-2xl border border-white/10 flex flex-col gap-2">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 flex items-center gap-2"><Palette className="w-3 h-3"/> Espectro</span>
+                    <div className="color-picker-custom"><HexColorPicker color={color} onChange={setColor} /></div>
+                  </div>
+                  <div className="flex gap-1.5">
+                     {['skinny', 'fat', 'flare'].map(t => (
+                        <button key={t} onClick={() => setBrushType(t)} className={`flex-1 py-2 rounded-lg font-bold uppercase text-[9px] border ${brushType === t ? 'bg-[#FDCC0D] text-black border-[#FDCC0D]' : 'bg-[#1a1a1a] text-neutral-400 border-white/5'}`}>{t}</button>
+                     ))}
+                  </div>
+                  <div className="bg-[#1a1a1a] p-4 rounded-2xl border border-white/10 flex flex-col gap-4">
+                     {/* NUEVO SLIDER: Controla la profundidad (Z) de la lata virtual */}
+                     <SliderRow icon={Move3D} label="Distancia al Muro (Z)" min="5" max="60" step="1" value={wallDistance} setter={setWallDistance} />
+                     <SliderRow icon={Sliders} label="Grosor Base" min="0.01" max="0.3" step="0.01" value={size} setter={setSize} />
+                     <SliderRow icon={Sun} label="Densidad" min="0.1" max="1.0" step="0.05" value={opacity} setter={setOpacity} />
+                     <SliderRow icon={Activity} label="Dispersión" min="0.1" max="3.0" step="0.1" value={scatter} setter={setScatter} />
+                     <SliderRow icon={Droplets} label="Gravedad (Drip)" min="0" max="3.0" step="0.1" value={dripIntensity} setter={setDripIntensity} />
+                     <SliderRow icon={Wind} label="Resplandor" min="0" max="4.0" step="0.1" value={bloomIntensity} setter={setBloomIntensity} />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <div className="flex-1 min-h-[10px]" />
+
+            <div className="flex flex-col gap-2 shrink-0 mb-4">
+              <button onClick={calibrateCenter} className="py-4 border border-white/20 bg-[#111] text-neutral-300 font-bold uppercase text-xs rounded-xl flex items-center justify-center gap-2 active:bg-white/10">
+                <Crosshair className="w-5 h-5 text-[#FDCC0D]" /> Fijar Centro
               </button>
-            </div>
 
-            <div className="bg-[#1a1a1a] p-3 rounded-2xl border border-white/10 flex flex-col gap-2">
-              <span className="text-[10px] uppercase font-bold text-neutral-400 flex items-center gap-2"><Palette className="w-3 h-3"/> Pigmento</span>
-              <div className="color-picker-custom"><HexColorPicker color={color} onChange={setColor} /></div>
-            </div>
-
-            <div className="flex gap-1.5">
-               {['skinny', 'fat', 'flare'].map(t => (
-                  <button key={t} onClick={() => setBrushType(t)} className={`flex-1 py-3 rounded-lg font-bold uppercase text-[9px] border ${brushType === t ? 'bg-[#FDCC0D] text-black border-[#FDCC0D]' : 'bg-[#1a1a1a] text-neutral-400 border-white/5'}`}>{t}</button>
-               ))}
-            </div>
-
-            <div className="bg-[#1a1a1a] p-4 rounded-2xl border border-white/10 flex flex-col gap-4">
-               <SliderRow icon={Sliders} label="Grosor Base" min="0.01" max="0.3" step="0.01" value={size} setter={setSize} />
-               <SliderRow icon={Sun} label="Densidad" min="0.1" max="1.0" step="0.05" value={opacity} setter={setOpacity} />
-               <SliderRow icon={Activity} label="Dispersión" min="0.1" max="3.0" step="0.1" value={scatter} setter={setScatter} />
-               <SliderRow icon={Droplets} label="Gravedad (Drip)" min="0" max="3.0" step="0.1" value={dripIntensity} setter={setDripIntensity} />
-               <SliderRow icon={Sparkle} label="Partícula" min="0.1" max="2.0" step="0.1" value={textureSize} setter={setTextureSize} />
-               <SliderRow icon={Wind} label="Resplandor" min="0" max="4.0" step="0.1" value={bloomIntensity} setter={setBloomIntensity} />
-            </div>
-            
-            <div className="mt-4 text-center">
-                <p className="text-[10px] text-[#FDCC0D] font-bold uppercase tracking-widest mb-1">Instrucciones AR</p>
-                <p className="text-[9px] text-neutral-500 uppercase tracking-widest leading-relaxed">Configura la lata primero. Presiona ENTER AR abajo. La posición donde empieces será tu centro. Toca cualquier parte de la pantalla para pintar.</p>
+              <button
+                className={`w-full h-40 rounded-[2rem] flex flex-col items-center justify-center transition-all ${isSpraying ? 'bg-[#FDCC0D] scale-[0.98] shadow-[0_0_50px_rgba(253,204,13,0.5)] border-2 border-[#FDCC0D]' : 'bg-[#1a1a1a] border-2 border-white/20'}`}
+                onPointerDown={(e) => { e.preventDefault(); setIsSpraying(true); }}
+                onPointerUp={(e) => { e.preventDefault(); setIsSpraying(false); }}
+                onPointerLeave={(e) => { e.preventDefault(); setIsSpraying(false); }}
+                onPointerCancel={(e) => { e.preventDefault(); setIsSpraying(false); }}
+              >
+                <Wind className={`w-10 h-10 mb-2 ${isSpraying ? 'text-black' : 'text-neutral-500'}`} />
+                <span className={`text-2xl font-black uppercase tracking-tighter ${isSpraying ? 'text-black' : 'text-neutral-400'}`}>Gatillo</span>
+              </button>
             </div>
           </div>
         </div>
