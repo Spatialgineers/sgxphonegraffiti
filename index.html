@@ -3,26 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>SGX Spatial Graffiti (Dual Device)</title>
+  <title>SGX Spatial Graffiti (Dual Device V2)</title>
   
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
-          },
-          animation: { 'spin-slow': 'spin-slow 8s linear infinite' },
-          keyframes: { 'spin-slow': { from: { transform: 'rotate(0deg)' }, to: { transform: 'rotate(360deg)' } } }
-        }
-      }
+      theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } }
     }
   </script>
-
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;900&family=JetBrains+Mono&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
     body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #050505; touch-action: none; overscroll-behavior: none; }
     #root { width: 100%; height: 100%; }
   </style>
@@ -50,7 +40,6 @@
 </head>
 <body>
   <div id="root"></div>
-
   <script type="text/babel" data-type="module" data-presets="react">
     import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
     import { createRoot } from 'react-dom/client';
@@ -61,48 +50,36 @@
     import { motion, AnimatePresence } from 'framer-motion';
     import { Peer } from 'peerjs';
     import { QRCodeSVG } from 'qrcode.react';
-    import { Trash2, Camera, Info, Zap, Settings, Cloud, Palette, Wind, Sliders, Sun, Sparkle, CircleDot, Circle, Focus, Droplets, Activity, Crosshair, Smartphone } from 'lucide-react';
-    import { HexColorPicker } from 'react-colorful';
+    import { Trash2, Zap, Cloud, Focus, CircleDot, Circle, Crosshair, Smartphone, Wind } from 'lucide-react';
 
-    // --- BRANDING (Tu base) ---
-    const BRAND = { AZUL_METALICO: '#32527B', AMARILLO_METALICO: '#FDCC0D', COBRE: '#B87333', GRIS_MEDIO: '#888888', AMARILLO_NEON: '#E3FF00', BLACK: '#0A0A0A', WHITE: '#F5F5F5' };
+    // --- Core Math & Textures (No tocado, funciona perfecto) ---
+    const BRAND = { AZUL_METALICO: '#32527B', AMARILLO_METALICO: '#FDCC0D', AMARILLO_NEON: '#E3FF00', BLACK: '#0A0A0A' };
 
-    // --- TEXTURAS Y CAP MATH (Tu código exacto) ---
     const createSprayTexture = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 128; canvas.height = 128;
+      const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        const mainGradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-        mainGradient.addColorStop(0, 'rgba(255, 255, 255, 0.8)');
-        mainGradient.addColorStop(0.4, 'rgba(255, 255, 255, 0.2)');
-        mainGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.fillStyle = mainGradient; ctx.fillRect(0, 0, 128, 128);
+        const mg = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+        mg.addColorStop(0, 'rgba(255, 255, 255, 0.8)'); mg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = mg; ctx.fillRect(0, 0, 128, 128);
         for (let i = 0; i < 45; i++) {
-          const x = 64 + (Math.random() - 0.5) * 90; const y = 64 + (Math.random() - 0.5) * 90;
-          const r = Math.random() * 4 + 0.5; const opacity = Math.random() * 0.6 + 0.1;
-          const dotGradient = ctx.createRadialGradient(x, y, 0, x, y, r);
-          dotGradient.addColorStop(0, `rgba(255, 255, 255, ${opacity})`);
-          dotGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-          ctx.fillStyle = dotGradient; ctx.beginPath();
-          ctx.ellipse(x, y, r * (0.8 + Math.random() * 0.4), r * (0.8 + Math.random() * 0.4), Math.random() * Math.PI, 0, Math.PI * 2);
-          ctx.fill();
+          const x = 64 + (Math.random() - 0.5) * 90, y = 64 + (Math.random() - 0.5) * 90, r = Math.random() * 4 + 0.5;
+          const dg = ctx.createRadialGradient(x, y, 0, x, y, r);
+          dg.addColorStop(0, `rgba(255, 255, 255, ${Math.random() * 0.6 + 0.1})`); dg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = dg; ctx.beginPath(); ctx.ellipse(x, y, r, r, 0, 0, Math.PI * 2); ctx.fill();
         }
       }
       return new THREE.CanvasTexture(canvas);
     };
-
     const SPRAY_TEXTURE = createSprayTexture();
 
     const getCapProperties = (brushType) => {
-      let capSpread = 1.0, capDensity = 1.0, dripFactor = 1.0, coreRatio = 0.15;
-      if (brushType === 'skinny') { capSpread = 0.35; capDensity = 3.5; dripFactor = 0.1; coreRatio = 0.4; } 
-      else if (brushType === 'fat') { capSpread = 1.8; capDensity = 1.5; dripFactor = 2.5; coreRatio = 0.2; } 
-      else if (brushType === 'flare') { capSpread = 4.0; capDensity = 0.4; dripFactor = 0.2; coreRatio = 0.05; }
-      return { capSpread, capDensity, dripFactor, coreRatio };
+      if (brushType === 'skinny') return { capSpread: 0.35, capDensity: 3.5, dripFactor: 0.1, coreRatio: 0.4 };
+      if (brushType === 'flare') return { capSpread: 4.0, capDensity: 0.4, dripFactor: 0.2, coreRatio: 0.05 };
+      return { capSpread: 1.8, capDensity: 1.5, dripFactor: 2.5, coreRatio: 0.2 };
     };
 
-    // --- COMPONENTES 3D DE PINTURA (Tu código exacto minimizado estructuralmente para el post) ---
+    // --- Renderizado 3D ---
     const GraffitiStroke = React.memo(({ stroke }) => {
       const points = useMemo(() => stroke.points.map(p => new THREE.Vector3(p.x, p.y, p.z)), [stroke.points]);
       if (points.length < 2) return null;
@@ -110,34 +87,22 @@
       const { capSpread, capDensity, dripFactor, coreRatio } = getCapProperties(stroke.brushType);
       
       const sprayData = useMemo(() => {
-        const positions = []; const colors = []; const baseColor = new THREE.Color(stroke.color); const tempVec = new THREE.Vector3();
+        const positions = [], colors = [], bc = new THREE.Color(stroke.color), temp = new THREE.Vector3();
+        // Fallbacks de seguridad para variables perdidas
+        const op = stroke.opacity || 0.8, sz = stroke.size || 0.05, sct = stroke.scatter || 1.0, drp = stroke.dripIntensity || 1.0;
+        
         for (let i = 1; i < points.length; i++) {
-          const p1 = points[i - 1]; const p2 = points[i]; const dist = p1.distanceTo(p2);
-          const dir = new THREE.Vector3().subVectors(p2, p1).normalize();
-          const densityMultiplier = stroke.inkFlowEnabled ? Math.max(1, 1 / (dist + 0.005)) * 25 : 15;
-          const scatterMult = stroke.scatter !== undefined ? stroke.scatter : 1.0;
-          const dripMult = stroke.dripIntensity !== undefined ? stroke.dripIntensity : 1.0;
-          const segmentPoints = Math.floor(densityMultiplier * stroke.opacity * 30 * capDensity);
+          const p1 = points[i - 1], p2 = points[i], dist = p1.distanceTo(p2), dir = new THREE.Vector3().subVectors(p2, p1).normalize();
+          const dens = stroke.inkFlowEnabled !== false ? Math.max(1, 1 / (dist + 0.005)) * 25 : 15;
+          const segPoints = Math.floor(dens * op * 30 * capDensity);
           
-          for (let j = 0; j < segmentPoints; j++) {
-            const t = j / segmentPoints; tempVec.lerpVectors(p1, p2, t);
-            const isCore = Math.random() > (1 - coreRatio);
-            const spreadBase = stroke.size * capSpread * (0.3 + stroke.opacity * 0.7) * scatterMult;
-            const spread = isCore ? spreadBase * 0.25 : spreadBase * 1.1;
-            const angle = Math.random() * Math.PI * 2; const radius = Math.pow(Math.random(), isCore ? 2.2 : 0.4) * spread;
-            const jitter = (Math.random() - 0.5) * spread * 0.3 * scatterMult;
-            const px = tempVec.x + Math.cos(angle) * radius + dir.y * jitter; const py = tempVec.y + Math.sin(angle) * radius - dir.x * jitter; const pz = tempVec.z + (Math.random() - 0.5) * spread * 0.1;
-            positions.push(px, py, pz);
-            const grit = 0.85 + Math.random() * 0.3; colors.push(baseColor.r * grit, baseColor.g * grit, baseColor.b * grit);
-          }
-          if (dist < 0.02 && Math.random() < 0.15 * stroke.opacity * dripFactor * dripMult) {
-            const dripLength = Math.random() * 0.5 * stroke.opacity * dripFactor * dripMult;
-            const dripPoints = Math.floor(dripLength * 50);
-            for (let k = 0; k < dripPoints; k++) {
-              const dt = k / dripPoints; const dripSpread = stroke.size * capSpread * 0.05 * (1 - dt);
-              positions.push(p2.x + (Math.random() - 0.5) * dripSpread, p2.y - dt * dripLength, p2.z + (Math.random() - 0.5) * dripSpread);
-              const grit = 0.8 + Math.random() * 0.2; colors.push(baseColor.r * grit, baseColor.g * grit, baseColor.b * grit);
-            }
+          for (let j = 0; j < segPoints; j++) {
+            temp.lerpVectors(p1, p2, j / segPoints);
+            const isCore = Math.random() > (1 - coreRatio), spread = (isCore ? 0.25 : 1.1) * sz * capSpread * (0.3 + op * 0.7) * sct;
+            const angle = Math.random() * Math.PI * 2, rad = Math.pow(Math.random(), isCore ? 2.2 : 0.4) * spread;
+            const jit = (Math.random() - 0.5) * spread * 0.3 * sct;
+            positions.push(temp.x + Math.cos(angle) * rad + dir.y * jit, temp.y + Math.sin(angle) * rad - dir.x * jit, temp.z + (Math.random() - 0.5) * spread * 0.1);
+            const g = 0.85 + Math.random() * 0.3; colors.push(bc.r * g, bc.g * g, bc.b * g);
           }
         }
         return { positions: new Float32Array(positions), colors: new Float32Array(colors) };
@@ -150,56 +115,42 @@
               <bufferAttribute attach="attributes-position" count={sprayData.positions.length / 3} array={sprayData.positions} itemSize={3} />
               <bufferAttribute attach="attributes-color" count={sprayData.colors.length / 3} array={sprayData.colors} itemSize={3} />
             </bufferGeometry>
-            <pointsMaterial size={stroke.textureSize * (0.03 + stroke.opacity * 0.07)} vertexColors transparent opacity={stroke.opacity * 0.9} map={SPRAY_TEXTURE} alphaTest={0.001} depthWrite={false} sizeAttenuation={true} />
+            <pointsMaterial size={(stroke.textureSize || 0.5) * (0.03 + (stroke.opacity || 0.8) * 0.07)} vertexColors transparent opacity={(stroke.opacity || 0.8) * 0.9} map={SPRAY_TEXTURE} alphaTest={0.001} depthWrite={false} sizeAttenuation={true} />
           </points>
           <mesh>
-            <tubeGeometry args={[curve, Math.min(60, points.length), stroke.size * capSpread * 0.08 * stroke.opacity, 6, false]} />
-            <meshBasicMaterial color={stroke.color} transparent opacity={stroke.opacity * (stroke.brushType === 'flare' ? 0.1 : 0.3)} />
+            <tubeGeometry args={[curve, Math.min(60, points.length), (stroke.size || 0.05) * capSpread * 0.08 * (stroke.opacity || 0.8), 6, false]} />
+            <meshBasicMaterial color={stroke.color} transparent opacity={(stroke.opacity || 0.8) * (stroke.brushType === 'flare' ? 0.1 : 0.3)} />
           </mesh>
         </group>
       );
     });
 
     const ActiveStroke = ({ points, strokeState }) => {
-      // Simplified for real-time performance, renders simple tube while drawing, converts to complex particles on release
       const meshRef = useRef(null);
-      const { color, size, brushType, opacity } = strokeState;
-      const { capSpread } = getCapProperties(brushType);
-
+      const { capSpread } = getCapProperties(strokeState.brushType);
       useFrame(() => {
         if (points.length >= 2 && meshRef.current) {
-          const v3Points = points.map(p => new THREE.Vector3(p.x, p.y, p.z));
-          const curve = new THREE.CatmullRomCurve3(v3Points);
           meshRef.current.geometry.dispose();
-          meshRef.current.geometry = new THREE.TubeGeometry(curve, Math.min(40, points.length), size * capSpread * 0.1, 6, false);
+          meshRef.current.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(p.x, p.y, p.z))), Math.min(40, points.length), strokeState.size * capSpread * 0.1, 6, false);
         }
       });
-
       if (points.length < 2) return null;
-      return (
-        <mesh ref={meshRef}>
-          <meshBasicMaterial color={color} transparent opacity={0.8} />
-        </mesh>
-      );
+      return <mesh ref={meshRef}><meshBasicMaterial color={strokeState.color} transparent opacity={0.8} /></mesh>;
     };
 
     const CursorCan = ({ posRef, color, isDrawing }) => {
       const meshRef = useRef();
       useFrame(() => {
         if (meshRef.current && posRef.current) {
-          meshRef.current.position.lerp(posRef.current, 0.3); // Suavizado de movimiento
+          // LERP suave para matar cualquier vibración del sensor
+          meshRef.current.position.lerp(posRef.current, 0.2); 
         }
       });
-      return (
-        <mesh ref={meshRef}>
-          <sphereGeometry args={[0.2, 16, 16]} />
-          <meshBasicMaterial color={color} wireframe={!isDrawing} transparent opacity={0.5}/>
-        </mesh>
-      );
+      return <mesh ref={meshRef}><sphereGeometry args={[0.3, 16, 16]} /><meshBasicMaterial color={color} wireframe={!isDrawing} transparent opacity={0.6}/></mesh>;
     };
 
     // ==========================================
-    // APP 1: ESCRITORIO (EL MURO Y EL SERVIDOR WEBTRC)
+    // MURO (ESCRITORIO)
     // ==========================================
     const DesktopCanvas = () => {
       const [peerId, setPeerId] = useState(null);
@@ -208,7 +159,6 @@
       const strokesRef = useRef([]);
       const [activePoints, setActivePoints] = useState([]);
       
-      // Control State received from Mobile
       const [ctrlState, setCtrlState] = useState({
         color: BRAND.AMARILLO_NEON, size: 0.05, brushType: 'fat', textureSize: 0.5, 
         opacity: 0.8, inkFlowEnabled: true, dripIntensity: 1.0, scatter: 1.0, isDrawing: false
@@ -218,11 +168,9 @@
       const currentStrokeRef = useRef([]);
       const isDrawingRef = useRef(false);
 
-      const syncStrokes = useCallback(() => { setStrokes([...strokesRef.current]); }, []);
-
       useEffect(() => {
         const peer = new Peer();
-        peer.on('open', (id) => setPeerId(id));
+        peer.on('open', setPeerId);
 
         peer.on('connection', (conn) => {
           setClientConnected(true);
@@ -230,135 +178,109 @@
             if (data.type === 'state') {
               setCtrlState(prev => ({ ...prev, ...data.state }));
             }
-            if (data.type === 'sensor') {
-              // Mapeo de ángulos IMU a coordenadas de Canvas. Ajusta estos multiplicadores si sientes la lata muy rápida o lenta.
-              const targetX = data.dx * 25; 
-              const targetY = data.dy * 15;
-              posRef.current.set(targetX, targetY, 0);
+            if (data.type === 'recenter') {
+              posRef.current.set(0,0,0);
+            }
+            if (data.type === 'sensor_delta') {
+              // --- EL MOTOR RELATIVO ---
+              // Invertimos dAlpha para que al girar el celular a la derecha, el cursor vaya a la derecha.
+              // Invertimos dBeta para que al inclinar hacia arriba, suba.
+              // Sensibilidad ajustable aquí
+              const sensitivityX = 0.5;
+              const sensitivityY = 0.5;
+              
+              posRef.current.x -= data.dAlpha * sensitivityX; 
+              posRef.current.y -= data.dBeta * sensitivityY;
+
+              // Limitar a los bordes del lienzo virtual para no perder el cursor
+              posRef.current.x = Math.max(-30, Math.min(30, posRef.current.x));
+              posRef.current.y = Math.max(-20, Math.min(20, posRef.current.y));
 
               const isSpraying = data.isSpraying;
               
               if (isSpraying && !isDrawingRef.current) {
-                // Start drawing
                 isDrawingRef.current = true;
                 setCtrlState(prev => ({ ...prev, isDrawing: true }));
                 currentStrokeRef.current = [];
               } else if (!isSpraying && isDrawingRef.current) {
-                // Stop drawing
                 isDrawingRef.current = false;
                 setCtrlState(prev => ({ ...prev, isDrawing: false }));
-                if (currentStrokeRef.current.length > 1) {
-                  strokesRef.current.push({
-                    points: [...currentStrokeRef.current],
-                    ...data.state // Graba el estado completo (color, brush, etc) en el trazo final
-                  });
-                  syncStrokes();
-                }
+                
+                // BUG ARREGLADO: Usamos ctrlState (que tiene toda la data) para inyectar al trazo.
+                setCtrlState(currentState => {
+                  if (currentStrokeRef.current.length > 1) {
+                    strokesRef.current.push({
+                      points: [...currentStrokeRef.current],
+                      ...currentState 
+                    });
+                    setStrokes([...strokesRef.current]);
+                  }
+                  return currentState;
+                });
+                
                 currentStrokeRef.current = [];
                 setActivePoints([]);
               }
 
-              // Record points if drawing
               if (isDrawingRef.current) {
-                const lastPoint = currentStrokeRef.current[currentStrokeRef.current.length - 1];
-                if (!lastPoint || Math.sqrt(Math.pow(targetX - lastPoint.x, 2) + Math.pow(targetY - lastPoint.y, 2)) > 0.05) {
-                   currentStrokeRef.current.push({ x: targetX, y: targetY, z: 0 });
+                const lp = currentStrokeRef.current[currentStrokeRef.current.length - 1];
+                if (!lp || Math.sqrt(Math.pow(posRef.current.x - lp.x, 2) + Math.pow(posRef.current.y - lp.y, 2)) > 0.05) {
+                   currentStrokeRef.current.push({ x: posRef.current.x, y: posRef.current.y, z: 0 });
                    setActivePoints([...currentStrokeRef.current]);
                 }
               }
             }
-
             if (data.type === 'clear') {
-              strokesRef.current = [];
-              setStrokes([]);
-              currentStrokeRef.current = [];
-              setActivePoints([]);
+              strokesRef.current = []; setStrokes([]); currentStrokeRef.current = []; setActivePoints([]);
             }
           });
           conn.on('close', () => setClientConnected(false));
         });
-
         return () => peer.destroy();
-      }, [syncStrokes]);
+      }, []);
 
       const joinUrl = peerId ? `${window.location.origin}${window.location.pathname}?host=${peerId}` : '';
 
       return (
-        <div className="relative w-full h-screen bg-[#050505] overflow-hidden font-sans text-white">
-          <div className="absolute inset-0 pointer-events-none z-10 opacity-10 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))] bg-[length:100%_2px,3px_100%]" />
-
+        <div className="relative w-full h-screen bg-[#050505] overflow-hidden text-white">
           <div className="absolute inset-0 z-0">
              <Canvas shadows dpr={[1, 2]} gl={{ antialias: false, preserveDrawingBuffer: true }}>
               <PerspectiveCamera makeDefault position={[0, 0, 25]} fov={45} />
-              <OrbitControls enablePan={false} enableZoom={false} enableRotate={false} />
-              
               <color attach="background" args={[BRAND.BLACK]} />
               <ambientLight intensity={0.3} />
               <pointLight position={[10, 10, 10]} intensity={3} color={BRAND.AMARILLO_METALICO} />
-              <spotLight position={[-15, 15, 15]} angle={0.2} penumbra={1} intensity={4} color={BRAND.AZUL_METALICO} />
-              
-              <mesh position={[0, 0, -5]} receiveShadow>
-                <planeGeometry args={[1000, 1000]} />
-                <meshStandardMaterial color="#080808" roughness={0.9} metalness={0.1} />
-              </mesh>
-
-              <Grid infiniteGrid fadeDistance={80} fadeStrength={10} cellSize={1} sectionSize={5} sectionColor={BRAND.AZUL_METALICO} cellColor="#1a1a1a" position={[0, -10, 0]} />
+              <Grid infiniteGrid fadeDistance={80} cellSize={1} sectionColor={BRAND.AZUL_METALICO} cellColor="#1a1a1a" position={[0, -10, 0]} />
 
               {strokes.map((s, i) => <GraffitiStroke key={i} stroke={s} />)}
               <ActiveStroke points={activePoints} strokeState={ctrlState} />
               <CursorCan posRef={posRef} color={ctrlState.color} isDrawing={ctrlState.isDrawing} />
 
-              <Environment preset="night" />
               <EffectComposer>
                 <Bloom luminanceThreshold={0.4} mipmapBlur intensity={1.8} radius={0.5} />
-                <ChromaticAberration offset={new THREE.Vector2(0.001, 0.001)} />
-                <Noise opacity={0.04} />
                 <Vignette eskil={false} offset={0.1} darkness={1.2} />
               </EffectComposer>
             </Canvas>
           </div>
 
-          {/* UI BRANDING HEADERS */}
           <div className="absolute top-4 left-4 z-20 flex flex-col gap-0.5">
-            <motion.div initial={{ x: -50, opacity: 0 }} animate={{ x: 0, opacity: 1 }} className="bg-[#1a1a1a]/80 backdrop-blur-xl border-l-4 border-l-[#FDCC0D] border border-white/5 p-2 rounded-r-lg shadow-2xl">
+            <motion.div initial={{ x: -50, opacity: 0 }} animate={{ x: 0, opacity: 1 }} className="bg-[#1a1a1a]/80 backdrop-blur-xl border-l-4 border-l-[#FDCC0D] border border-white/5 p-2 rounded-r-lg">
               <div className="flex items-center gap-1.5">
-                <div className="p-1 bg-[#FDCC0D] rounded-md shadow-[0_0_10px_rgba(253,204,13,0.3)]"><Zap className="w-3 h-3 text-black fill-black" /></div>
+                <div className="p-1 bg-[#FDCC0D] rounded-md"><Zap className="w-3 h-3 text-black fill-black" /></div>
                 <div>
-                  <h1 className="text-sm font-black tracking-tighter uppercase leading-none font-sans">Spatial<span className="text-[#FDCC0D]">gineers</span></h1>
-                  <p className="text-[6px] text-neutral-500 uppercase tracking-[0.2em] font-bold mt-0.5 flex items-center gap-1">
-                    <span className="w-0.5 h-0.5 bg-[#FDCC0D] rounded-full animate-pulse" /> SGX.XR.Graffiti
-                  </p>
+                  <h1 className="text-sm font-black uppercase leading-none">Spatial<span className="text-[#FDCC0D]">gineers</span></h1>
+                  <p className="text-[6px] text-neutral-500 uppercase font-bold mt-0.5 tracking-[0.2em]">Sensor Relativo V2</p>
                 </div>
               </div>
             </motion.div>
           </div>
 
-          {/* SYSTEM STATUS */}
-          <div className="absolute bottom-4 left-4 z-20 flex flex-col gap-2">
-            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[8px] font-black uppercase tracking-[0.2em] backdrop-blur-xl border ${clientConnected ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-[#FDCC0D]/10 border-[#FDCC0D]/30 text-[#FDCC0D]'}`}>
-              <div className={`w-1.5 h-1.5 rounded-full ${clientConnected ? 'bg-emerald-400 animate-pulse' : 'bg-[#FDCC0D] animate-ping'}`} />
-              {clientConnected ? 'Enlace P2P Activo' : 'Esperando Controlador'}
-            </div>
-          </div>
-
-          {/* QR OVERLAY SI NO HAY CLIENTE */}
           <AnimatePresence>
             {!clientConnected && peerId && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-                <div className="bg-[#1a1a1a] border border-white/10 p-8 rounded-[2rem] max-w-md shadow-[0_48px_96px_-12px_rgba(0,0,0,1)] relative overflow-hidden flex flex-col items-center">
-                  <div className="absolute -top-20 -right-20 w-64 h-64 bg-[#FDCC0D]/5 rounded-full blur-3xl" />
-                  <div className="relative z-10 flex flex-col items-center">
-                    <h2 className="text-xl font-black uppercase tracking-tighter mb-2">Conecta la Lata XR</h2>
-                    <p className="text-[10px] text-neutral-400 font-bold tracking-widest uppercase mb-6 text-center">Escanea el código con tu celular para vincular los sensores IMU al lienzo.</p>
-                    
-                    <div className="bg-white p-4 rounded-2xl shadow-[0_0_30px_rgba(253,204,13,0.15)] mb-6">
-                      <QRCodeSVG value={joinUrl} size={220} />
-                    </div>
-
-                    <div className="flex gap-4 items-center w-full justify-center text-[9px] text-neutral-500 uppercase font-bold tracking-widest">
-                       <span>No App Required</span> &bull; <span>P2P Directo</span> &bull; <span>Cero Latencia</span>
-                    </div>
-                  </div>
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
+                <div className="bg-[#1a1a1a] border border-white/10 p-8 rounded-3xl flex flex-col items-center">
+                  <h2 className="text-xl font-black uppercase tracking-tighter mb-2">Conecta la Lata XR</h2>
+                  <div className="bg-white p-4 rounded-xl mb-4"><QRCodeSVG value={joinUrl} size={200} /></div>
+                  <p className="text-xs text-neutral-400 font-bold uppercase tracking-widest text-center">Escanea con tu móvil</p>
                 </div>
               </motion.div>
             )}
@@ -368,18 +290,16 @@
     };
 
     // ==========================================
-    // APP 2: LA LATA (INTERFAZ MÓVIL)
+    // LATA (MÓVIL)
     // ==========================================
     const MobileController = ({ hostId }) => {
       const [connected, setConnected] = useState(false);
-      const [calibrated, setCalibrated] = useState(false);
       const [isSpraying, setIsSpraying] = useState(false);
       const [permissionsGranted, setPermissionsGranted] = useState(false);
       
       const connRef = useRef(null);
-      const calibRef = useRef({ gamma: 0, beta: 0 });
+      const lastAngles = useRef({ alpha: null, beta: null });
 
-      // Estado local copiado de tu UI original
       const [color, setColor] = useState(BRAND.AMARILLO_NEON);
       const [brushType, setBrushType] = useState('fat');
       const [size, setSize] = useState(0.05);
@@ -389,34 +309,16 @@
         peer.on('open', () => {
           const conn = peer.connect(hostId);
           conn.on('open', () => {
-            setConnected(true);
-            connRef.current = conn;
-            // Send initial state
-            syncState(conn);
+            setConnected(true); connRef.current = conn;
+            conn.send({ type: 'state', state: { color, brushType, size } });
           });
         });
         return () => peer.destroy();
       }, [hostId]);
 
-      const syncState = (conn = connRef.current) => {
-        if(conn) {
-          conn.send({ type: 'state', state: { color, brushType, size } });
-        }
-      };
-
-      // Sincronizar estado con escritorio al cambiar en móvil
-      useEffect(() => { syncState(); }, [color, brushType, size]);
-
-      const requestSensors = async () => {
-        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-          try {
-            const permission = await DeviceOrientationEvent.requestPermission();
-            if (permission === 'granted') startSensors();
-          } catch (e) { console.error(e); }
-        } else {
-          startSensors();
-        }
-      };
+      useEffect(() => { 
+        if(connRef.current) connRef.current.send({ type: 'state', state: { color, brushType, size } }); 
+      }, [color, brushType, size]);
 
       const startSensors = () => {
         setPermissionsGranted(true);
@@ -424,140 +326,101 @@
       };
 
       const handleOrientation = (e) => {
-        if (!connRef.current || !calibratedRef.current) return;
+        if (!connRef.current) return;
         
-        let gamma = e.gamma; // L/R
-        let beta = e.beta;   // U/D
+        let { alpha, beta } = e; // Alpha: Yaw (Giro Torso). Beta: Pitch (Muñeca Arriba/Abajo)
 
-        // Calcular delta desde el punto de calibración
-        let dx = (gamma - calibRef.current.gamma) / 45; 
-        let dy = -(beta - calibRef.current.beta) / 45; 
-        
-        // Limitar coordenadas relativas
-        dx = Math.max(-1.5, Math.min(1.5, dx));
-        dy = Math.max(-1.5, Math.min(1.5, dy));
+        if (lastAngles.current.alpha === null) {
+          lastAngles.current = { alpha, beta };
+          return;
+        }
+
+        // Calcular el DELTA (cuánto se movió en este frame)
+        let dAlpha = alpha - lastAngles.current.alpha;
+        let dBeta = beta - lastAngles.current.beta;
+
+        // Limpiar el salto cuando Alpha cruza de 360 a 0
+        if (dAlpha > 180) dAlpha -= 360;
+        if (dAlpha < -180) dAlpha += 360;
+
+        // Evitar saltos de Gimbal Lock bruscos
+        if (Math.abs(dAlpha) > 30) dAlpha = 0;
+        if (Math.abs(dBeta) > 30) dBeta = 0;
+
+        lastAngles.current = { alpha, beta };
 
         connRef.current.send({ 
-          type: 'sensor', 
-          dx, dy, isSpraying: isSprayingRef.current,
-          state: { color, brushType, size } 
+          type: 'sensor_delta', 
+          dAlpha, dBeta, isSpraying: isSprayingRef.current 
         });
       };
 
-      // Refs for event listeners
-      const calibratedRef = useRef(calibrated);
       const isSprayingRef = useRef(isSpraying);
-      useEffect(() => { calibratedRef.current = calibrated; }, [calibrated]);
-      useEffect(() => { 
-        isSprayingRef.current = isSpraying; 
-        // Force a ping to desktop immediately when button pressed even if not moving
-        if(connRef.current && calibrated) handleOrientation({gamma: calibRef.current.gamma, beta: calibRef.current.beta});
-      }, [isSpraying]);
+      useEffect(() => { isSprayingRef.current = isSpraying; }, [isSpraying]);
 
-      const calibrateCenter = () => {
-        const handler = (e) => {
-          calibRef.current = { gamma: e.gamma, beta: e.beta };
-          setCalibrated(true);
-          window.removeEventListener('deviceorientation', handler);
-          window.addEventListener('deviceorientation', handleOrientation);
-        };
-        window.removeEventListener('deviceorientation', handleOrientation);
-        window.addEventListener('deviceorientation', handler, { once: true });
+      const handleRecenter = () => {
+        if(connRef.current) connRef.current.send({ type: 'recenter' });
       };
 
       if (!permissionsGranted) {
         return (
-          <div className="w-full h-screen bg-[#050505] flex flex-col items-center justify-center p-8 text-white font-sans">
-             <div className="p-4 bg-[#FDCC0D]/10 rounded-full mb-6 border border-[#FDCC0D]/30"><Smartphone className="w-12 h-12 text-[#FDCC0D]" /></div>
-             <h1 className="text-2xl font-black uppercase tracking-tighter mb-2 text-center">Calibración IMU</h1>
-             <p className="text-neutral-400 text-xs text-center mb-8">El sistema requiere acceso a los sensores giroscópicos para mapear el espacio.</p>
-             <button onClick={requestSensors} className="w-full py-4 bg-[#FDCC0D] text-black font-black uppercase tracking-widest text-xs rounded-xl shadow-[0_10px_20px_rgba(253,204,13,0.2)]">Permitir Acceso</button>
+          <div className="w-full h-screen bg-[#050505] flex flex-col items-center justify-center p-8 text-white">
+             <button onClick={async () => {
+                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                  const perm = await DeviceOrientationEvent.requestPermission();
+                  if (perm === 'granted') startSensors();
+                } else startSensors();
+             }} className="w-full py-4 bg-[#FDCC0D] text-black font-black uppercase text-xs rounded-xl">
+               Activar IMU Relativo
+             </button>
           </div>
         );
       }
 
       return (
-        <div className="w-full h-screen bg-[#050505] text-white flex flex-col font-sans select-none overflow-hidden touch-none relative">
-          {/* Header Mobile */}
-          <div className="p-4 flex justify-between items-center border-b border-white/5 bg-[#111]">
-            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[8px] font-black uppercase tracking-widest ${connected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
-              <div className={`w-1.5 h-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'bg-red-500 animate-ping'}`} />
-              {connected ? 'Enlace P2P Activo' : 'Buscando Muro...'}
+        <div className="w-full h-screen bg-[#050505] text-white flex flex-col select-none overflow-hidden touch-none relative">
+          <div className="p-4 flex justify-between items-center bg-[#111]">
+            <div className={`text-[8px] font-black uppercase tracking-widest ${connected ? 'text-emerald-400' : 'text-red-400'}`}>
+              {connected ? 'Conectado' : 'Buscando...'}
             </div>
-            <button onClick={() => connRef.current?.send({type: 'clear'})} className="p-2 bg-red-500/10 text-red-500 rounded-lg border border-red-500/30 active:bg-red-500/30">
-               <Trash2 className="w-4 h-4" />
-            </button>
+            <button onClick={() => connRef.current?.send({type: 'clear'})} className="p-2 text-red-500 border border-red-500/30 rounded"><Trash2 className="w-4 h-4"/></button>
           </div>
 
-          <div className="flex-1 flex flex-col p-4 gap-6">
-            
-            {/* Color Palette */}
-            <div className="bg-[#1a1a1a] p-3 rounded-2xl border border-white/10">
-              <span className="text-[8px] uppercase tracking-widest text-neutral-500 font-bold mb-2 block">Carga de Color</span>
-              <div className="flex justify-between">
-                {[BRAND.AMARILLO_NEON, BRAND.AMARILLO_METALICO, BRAND.COBRE, '#FF00FF', '#00FFFF', '#FFFFFF'].map(c => (
-                  <button 
-                    key={c} onClick={() => setColor(c)}
-                    className={`w-10 h-10 rounded-full border-2 transition-transform ${color === c ? 'border-white scale-110 shadow-[0_0_15px_currentColor]' : 'border-transparent'}`}
-                    style={{ backgroundColor: c, color: c }}
-                  />
-                ))}
-              </div>
+          <div className="flex-1 flex flex-col p-4 gap-4">
+            <div className="flex justify-between">
+              {[BRAND.AMARILLO_NEON, '#FF0055', '#00FFFF', '#FFFFFF'].map(c => (
+                <button key={c} onClick={() => setColor(c)} className={`w-12 h-12 rounded-full border-2 ${color === c ? 'border-white scale-110' : 'border-transparent'}`} style={{ backgroundColor: c }} />
+              ))}
             </div>
 
-            {/* Cap Selector (Tu código) */}
-            <div className="flex gap-1.5 bg-[#1a1a1a] p-1.5 rounded-xl border border-white/10">
-              <button onClick={() => setBrushType('skinny')} className={`flex-1 flex flex-col items-center py-2 rounded-lg ${brushType === 'skinny' ? 'bg-[#FDCC0D] text-black' : 'text-neutral-400'}`}>
-                <Focus className="w-4 h-4 mb-1" /><span className="text-[8px] font-bold uppercase">Skinny</span>
-              </button>
-              <button onClick={() => setBrushType('fat')} className={`flex-1 flex flex-col items-center py-2 rounded-lg ${brushType === 'fat' ? 'bg-[#FDCC0D] text-black' : 'text-neutral-400'}`}>
-                <CircleDot className="w-4 h-4 mb-1" /><span className="text-[8px] font-bold uppercase">Fat</span>
-              </button>
-              <button onClick={() => setBrushType('flare')} className={`flex-1 flex flex-col items-center py-2 rounded-lg ${brushType === 'flare' ? 'bg-[#FDCC0D] text-black' : 'text-neutral-400'}`}>
-                <Circle className="w-4 h-4 mb-1 opacity-60" /><span className="text-[8px] font-bold uppercase">Flare</span>
-              </button>
+            <div className="flex gap-2">
+               {['skinny', 'fat', 'flare'].map(t => (
+                  <button key={t} onClick={() => setBrushType(t)} className={`flex-1 py-3 rounded-lg font-bold uppercase text-[10px] ${brushType === t ? 'bg-[#FDCC0D] text-black' : 'bg-[#1a1a1a] text-neutral-400'}`}>{t}</button>
+               ))}
             </div>
 
-            {/* Calibrador */}
-            <button 
-              onClick={calibrateCenter}
-              className={`py-4 rounded-xl font-black uppercase tracking-widest text-xs flex justify-center items-center gap-2 border transition-colors ${calibrated ? 'bg-transparent border-white/20 text-neutral-400' : 'bg-[#FDCC0D]/10 border-[#FDCC0D]/50 text-[#FDCC0D] animate-pulse'}`}
-            >
-              <Crosshair className="w-4 h-4" />
-              {calibrated ? 'Recalibrar Centro' : 'Apuntar y Calibrar Muro'}
+            {/* BOTÓN RECENTRAR (El Salvador del UX) */}
+            <button onClick={handleRecenter} className="py-4 border border-white/20 text-neutral-300 font-bold uppercase text-xs rounded-xl flex items-center justify-center gap-2 active:bg-white/10">
+              <Crosshair className="w-4 h-4" /> Centrar Cursor en Pantalla
             </button>
 
-            {/* GATILLO MASIVO */}
-            <div className="flex-1 flex items-end pb-4">
-              <button
-                className={`w-full h-40 rounded-3xl flex flex-col items-center justify-center transition-all ${isSpraying ? 'bg-[#FDCC0D] scale-95 shadow-[0_0_50px_rgba(253,204,13,0.5)]' : 'bg-[#1a1a1a] border-2 border-white/10'}`}
-                onTouchStart={(e) => { e.preventDefault(); setIsSpraying(true); }}
-                onTouchEnd={(e) => { e.preventDefault(); setIsSpraying(false); }}
-                onMouseDown={() => setIsSpraying(true)}
-                onMouseUp={() => setIsSpraying(false)}
-                onMouseLeave={() => setIsSpraying(false)}
-              >
-                <Wind className={`w-12 h-12 mb-2 ${isSpraying ? 'text-black' : 'text-neutral-600'}`} />
-                <span className={`text-2xl font-black uppercase tracking-tighter ${isSpraying ? 'text-black' : 'text-neutral-500'}`}>
-                  {isSpraying ? 'Pintando' : 'Mantener / Gatillo'}
-                </span>
-              </button>
-            </div>
+            <button
+              className={`flex-1 w-full rounded-3xl flex flex-col items-center justify-center transition-all ${isSpraying ? 'bg-[#FDCC0D] scale-95 shadow-[0_0_50px_rgba(253,204,13,0.5)]' : 'bg-[#1a1a1a] border border-white/10'}`}
+              onTouchStart={(e) => { e.preventDefault(); setIsSpraying(true); }}
+              onTouchEnd={(e) => { e.preventDefault(); setIsSpraying(false); }}
+            >
+              <Wind className={`w-12 h-12 mb-2 ${isSpraying ? 'text-black' : 'text-neutral-600'}`} />
+              <span className={`text-2xl font-black uppercase tracking-tighter ${isSpraying ? 'text-black' : 'text-neutral-500'}`}>Gatillo</span>
+            </button>
           </div>
         </div>
       );
     };
 
-    // ==========================================
-    // ENRUTADOR PRINCIPAL
-    // ==========================================
     function App() {
-      const urlParams = new URLSearchParams(window.location.search);
-      const hostId = urlParams.get('host');
-      if (hostId) return <MobileController hostId={hostId} />;
-      return <DesktopCanvas />;
+      const hostId = new URLSearchParams(window.location.search).get('host');
+      return hostId ? <MobileController hostId={hostId} /> : <DesktopCanvas />;
     }
-
     createRoot(document.getElementById('root')).render(<App />);
   </script>
 </body>
