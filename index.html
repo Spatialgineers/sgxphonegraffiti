@@ -3,21 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>SGX Spatial Graffiti (Pro Core)</title>
+  <title>SGX Spatial Graffiti (Safari/Face-Anchor Core)</title>
   
   <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } }
-  </script>
+  <script>tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } }</script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
     body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #050505; touch-action: none; overscroll-behavior: none; }
     #root { width: 100%; height: 100%; }
     .color-picker-custom .react-colorful { width: 100%; height: 120px; border-radius: 12px; }
-    /* Estilizar scrollbars en móvil */
-    ::-webkit-scrollbar { width: 4px; }
-    ::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); }
-    ::-webkit-scrollbar-thumb { background: rgba(253,204,13,0.5); border-radius: 4px; }
   </style>
 
   <script type="importmap">
@@ -31,6 +25,7 @@
         "@react-three/fiber": "https://esm.sh/@react-three/fiber@8.15.12?external=react,react-dom,three",
         "@react-three/drei": "https://esm.sh/@react-three/drei@9.96.1?external=react,react-dom,three,@react-three/fiber",
         "@react-three/postprocessing": "https://esm.sh/@react-three/postprocessing@2.16.0?external=react,react-dom,three,@react-three/fiber",
+        "@mediapipe/tasks-vision": "https://esm.sh/@mediapipe/tasks-vision@0.10.17",
         "framer-motion": "https://esm.sh/framer-motion@10.16.4?external=react,react-dom",
         "lucide-react": "https://esm.sh/lucide-react@0.303.0?external=react",
         "react-colorful": "https://esm.sh/react-colorful@5.6.1?external=react",
@@ -44,22 +39,22 @@
 <body>
   <div id="root"></div>
   <script type="text/babel" data-type="module" data-presets="react">
-    import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+    import React, { useEffect, useRef, useState, useMemo } from 'react';
     import { createRoot } from 'react-dom/client';
     import * as THREE from 'three';
     import { Canvas, useFrame } from '@react-three/fiber';
-    import { OrbitControls, PerspectiveCamera, Environment, Grid } from '@react-three/drei';
+    import { OrbitControls, PerspectiveCamera, Grid } from '@react-three/drei';
     import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
+    import { FaceDetector, FilesetResolver } from '@mediapipe/tasks-vision';
     import { motion, AnimatePresence } from 'framer-motion';
     import { Peer } from 'peerjs';
     import { QRCodeSVG } from 'qrcode.react';
     import { HexColorPicker } from 'react-colorful';
-    import { Trash2, Zap, Crosshair, Wind, Palette, Sliders, Droplets, Activity, Sun, Sparkle, Settings2 } from 'lucide-react';
+    import { Trash2, Crosshair, Wind, Palette, Sliders, Droplets, Activity, Sun, Sparkle, Settings2, ScanFace } from 'lucide-react';
 
-    // --- Core Constants ---
     const BRAND = { YELLOW: '#FDCC0D', BLUE: '#32527B', BLACK: '#0A0A0A', NEON: '#E3FF00' };
 
-    // --- Math & Textures ---
+    // --- SPRAY MATH (Intacta) ---
     const SPRAY_TEXTURE = (() => {
       const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
       const ctx = canvas.getContext('2d');
@@ -79,20 +74,15 @@
     const getCapProperties = (brushType) => {
       if (brushType === 'skinny') return { capSpread: 0.35, capDensity: 3.5 };
       if (brushType === 'flare') return { capSpread: 4.0, capDensity: 0.4 };
-      return { capSpread: 1.8, capDensity: 1.5 }; // fat
+      return { capSpread: 1.8, capDensity: 1.5 };
     };
 
-    // --- Renderizado 3D Robusto (Con tus parámetros restaurados) ---
     const GraffitiStroke = React.memo(({ stroke }) => {
       const points = useMemo(() => stroke.points.map(p => new THREE.Vector3(p.x, p.y, p.z)), [stroke.points]);
       if (points.length < 2) return null;
       
       const { capSpread, capDensity } = getCapProperties(stroke.brushType || 'fat');
-      const size = stroke.size ?? 0.05;
-      const opacity = stroke.opacity ?? 0.8;
-      const color = stroke.color || '#FFFFFF';
-      const scatter = stroke.scatter ?? 1.0;
-      const textureSize = stroke.textureSize ?? 0.5;
+      const size = stroke.size ?? 0.05, opacity = stroke.opacity ?? 0.8, color = stroke.color || '#FFFFFF', scatter = stroke.scatter ?? 1.0, textureSize = stroke.textureSize ?? 0.5;
 
       const sprayData = useMemo(() => {
         const positions = [], colors = [], bc = new THREE.Color(color), temp = new THREE.Vector3();
@@ -103,19 +93,14 @@
           
           for (let j = 0; j < segPoints; j++) {
             temp.lerpVectors(p1, p2, j / segPoints);
-            const isCore = Math.random() > 0.85;
-            const spread = (isCore ? 0.25 : 1.1) * size * capSpread * (0.3 + opacity * 0.7) * scatter;
+            const isCore = Math.random() > 0.85, spread = (isCore ? 0.25 : 1.1) * size * capSpread * (0.3 + opacity * 0.7) * scatter;
             const angle = Math.random() * Math.PI * 2, rad = Math.pow(Math.random(), isCore ? 2.2 : 0.4) * spread;
             positions.push(temp.x + Math.cos(angle) * rad, temp.y + Math.sin(angle) * rad, temp.z + (Math.random() - 0.5) * spread * 0.1);
             const g = 0.85 + Math.random() * 0.3; colors.push(bc.r * g, bc.g * g, bc.b * g);
           }
-          // Drips simplificados pero funcionales
           if (dist < 0.02 && Math.random() < 0.1 * opacity * (stroke.dripIntensity || 1)) {
              const dripLen = Math.random() * 0.5 * opacity * (stroke.dripIntensity || 1);
-             for(let k = 0; k < 20; k++) {
-                 positions.push(p2.x + (Math.random()-0.5)*0.1, p2.y - (k/20)*dripLen, p2.z);
-                 colors.push(bc.r*0.9, bc.g*0.9, bc.b*0.9);
-             }
+             for(let k = 0; k < 20; k++) { positions.push(p2.x + (Math.random()-0.5)*0.1, p2.y - (k/20)*dripLen, p2.z); colors.push(bc.r*0.9, bc.g*0.9, bc.b*0.9); }
           }
         }
         return { positions: new Float32Array(positions), colors: new Float32Array(colors) };
@@ -130,10 +115,6 @@
             </bufferGeometry>
             <pointsMaterial size={textureSize * (0.03 + opacity * 0.07)} vertexColors transparent opacity={opacity * 0.9} map={SPRAY_TEXTURE} alphaTest={0.001} depthWrite={false} sizeAttenuation={true} />
           </points>
-          <mesh>
-            <tubeGeometry args={[new THREE.CatmullRomCurve3(points), Math.min(60, points.length), size * capSpread * 0.08 * opacity, 6, false]} />
-            <meshBasicMaterial color={color} transparent opacity={opacity * 0.3} />
-          </mesh>
         </group>
       );
     });
@@ -171,13 +152,13 @@
       const currentStrokeRef = useRef([]);
       const isDrawingRef = useRef(false);
 
-      // Estado con todos tus parámetros restaurados
-      const ctrlStateRef = useRef({ 
-        color: BRAND.NEON, size: 0.05, brushType: 'fat', 
-        opacity: 0.8, scatter: 1.0, dripIntensity: 1.0, 
-        textureSize: 0.5, bloomIntensity: 1.5 
-      });
+      const ctrlStateRef = useRef({ color: BRAND.NEON, size: 0.05, brushType: 'fat', opacity: 0.8, scatter: 1.0, dripIntensity: 1.0, textureSize: 0.5, bloomIntensity: 1.5 });
       const [ctrlState, setCtrlState] = useState(ctrlStateRef.current);
+
+      // Parámetros de sensibilidad espacial (Face Tracking)
+      const scaleX = 25.0; // Multiplicador X
+      const scaleY = 15.0; // Multiplicador Y
+      const scaleZ = 30.0; // Profundidad
 
       useEffect(() => {
         const peer = new Peer();
@@ -186,32 +167,24 @@
         peer.on('connection', (conn) => {
           setClientConnected(true);
           conn.on('data', (data) => {
-            
-            // Actualizar variables de shader/ui
             if (data.type === 'state') {
               ctrlStateRef.current = { ...ctrlStateRef.current, ...data.state };
               setCtrlState(ctrlStateRef.current);
             }
-            
-            if (data.type === 'recenter') {
-              posRef.current.set(0, 0, 0);
-            }
+            if (data.type === 'recenter') { posRef.current.set(0, 0, 0); }
 
-            // --- FÍSICA Y EJES CORREGIDOS ---
-            if (data.type === 'gyro_velocity') {
-              // Sensibilidad DRASTICAMENTE reducida (ajusta aquí si quieres más velocidad)
-              const sensitivityX = 0.015; 
-              const sensitivityY = 0.015;
-              
-              // vx = Beta (Pitch/Inclinación arriba-abajo)
-              // vy = Gamma (Roll/Giro lateral)
-              // Invertidos y reasignados según tu feedback.
-              posRef.current.x -= data.vy * sensitivityX; // Left/Right
-              posRef.current.y -= data.vx * sensitivityY; // Up/Down
+            // --- TRACKING SAFARI (VISIÓN COMPUTACIONAL) ---
+            if (data.type === 'face_pose') {
+              // Mapeo inverso: Si el celular va a la derecha, la cara en cámara va a la izquierda (-dX).
+              // Z se calcula por el tamaño de la cara (más pequeña = más lejos de la cara = más cerca del Muro)
+              const targetX = -data.dx * scaleX; 
+              const targetY = -data.dy * scaleY;
+              const targetZ = -data.dz * scaleZ; 
 
-              // Límites del canvas infinito visible
-              posRef.current.x = Math.max(-40, Math.min(40, posRef.current.x));
-              posRef.current.y = Math.max(-25, Math.min(25, posRef.current.y));
+              // Suavizado (Lerp) manual para evitar brincos de la cámara
+              posRef.current.x += (targetX - posRef.current.x) * 0.3;
+              posRef.current.y += (targetY - posRef.current.y) * 0.3;
+              posRef.current.z += (targetZ - posRef.current.z) * 0.3;
 
               const isSpraying = data.isSpraying;
               
@@ -221,10 +194,7 @@
               } else if (!isSpraying && isDrawingRef.current) {
                 isDrawingRef.current = false;
                 if (currentStrokeRef.current.length > 1) {
-                  strokesRef.current = [...strokesRef.current, {
-                    points: [...currentStrokeRef.current],
-                    ...ctrlStateRef.current
-                  }];
+                  strokesRef.current = [...strokesRef.current, { points: [...currentStrokeRef.current], ...ctrlStateRef.current }];
                   setStrokes(strokesRef.current);
                 }
                 currentStrokeRef.current = [];
@@ -233,16 +203,13 @@
 
               if (isDrawingRef.current) {
                 const lp = currentStrokeRef.current[currentStrokeRef.current.length - 1];
-                if (!lp || Math.sqrt(Math.pow(posRef.current.x - lp.x, 2) + Math.pow(posRef.current.y - lp.y, 2)) > 0.05) {
-                   currentStrokeRef.current.push({ x: posRef.current.x, y: posRef.current.y, z: 0 });
+                if (!lp || Math.sqrt(Math.pow(posRef.current.x - lp.x, 2) + Math.pow(posRef.current.y - lp.y, 2) + Math.pow(posRef.current.z - lp.z, 2)) > 0.1) {
+                   currentStrokeRef.current.push({ x: posRef.current.x, y: posRef.current.y, z: posRef.current.z });
                    setActivePoints([...currentStrokeRef.current]);
                 }
               }
             }
-
-            if (data.type === 'clear') {
-              strokesRef.current = []; setStrokes([]); currentStrokeRef.current = []; setActivePoints([]);
-            }
+            if (data.type === 'clear') { strokesRef.current = []; setStrokes([]); currentStrokeRef.current = []; setActivePoints([]); }
           });
           conn.on('close', () => setClientConnected(false));
         });
@@ -255,11 +222,10 @@
         <div className="relative w-full h-screen bg-[#050505] overflow-hidden text-white">
           <div className="absolute inset-0 z-0">
              <Canvas shadows dpr={[1, 2]} gl={{ antialias: false, preserveDrawingBuffer: true }}>
-              <PerspectiveCamera makeDefault position={[0, 0, 25]} fov={45} />
+              <PerspectiveCamera makeDefault position={[0, 0, 30]} fov={45} />
               <color attach="background" args={[BRAND.BLACK]} />
               <ambientLight intensity={0.5} />
               <pointLight position={[10, 10, 10]} intensity={2} color={BRAND.YELLOW} />
-              
               <Grid infiniteGrid fadeDistance={80} cellSize={1} sectionColor={BRAND.BLUE} cellColor="#1a1a1a" position={[0, -10, 0]} />
 
               {strokes.map((s, i) => <GraffitiStroke key={i} stroke={s} />)}
@@ -267,7 +233,6 @@
               <CursorCan posRef={posRef} color={ctrlState.color} isDrawing={isDrawingRef.current} />
 
               <EffectComposer>
-                {/* Parámetro de Resplandor Linkeado al Slider */}
                 <Bloom luminanceThreshold={0.4} mipmapBlur intensity={ctrlState.bloomIntensity} radius={0.6} />
                 <Vignette eskil={false} offset={0.1} darkness={1.1} />
               </EffectComposer>
@@ -277,7 +242,7 @@
           <div className="absolute top-4 left-4 z-20">
             <div className="bg-[#1a1a1a]/80 backdrop-blur-xl border-l-4 border-l-[#FDCC0D] border border-white/5 p-2 rounded-r-lg">
               <h1 className="text-sm font-black uppercase leading-none">Spatial<span className="text-[#FDCC0D]">gineers</span></h1>
-              <p className="text-[6px] text-neutral-500 uppercase font-bold mt-0.5 tracking-[0.2em]">IMU Engine v4.0</p>
+              <p className="text-[6px] text-neutral-500 uppercase font-bold mt-0.5 tracking-[0.2em]">Safari CV-Anchor</p>
             </div>
           </div>
 
@@ -285,7 +250,8 @@
             {!clientConnected && peerId && (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
                 <div className="bg-[#111] border border-white/10 p-8 rounded-3xl flex flex-col items-center">
-                  <h2 className="text-xl font-black uppercase tracking-tighter mb-4">Conecta Lata XR</h2>
+                  <h2 className="text-xl font-black uppercase tracking-tighter mb-2">Conecta Lata CV</h2>
+                  <p className="text-[10px] text-neutral-400 mb-6 font-bold tracking-widest text-center max-w-[200px]">Usa cámara frontal en Safari nativo.</p>
                   <div className="bg-white p-3 rounded-xl mb-4"><QRCodeSVG value={joinUrl} size={200} /></div>
                 </div>
               </motion.div>
@@ -296,17 +262,23 @@
     };
 
     // ==========================================
-    // 2. LA LATA (MÓVIL)
+    // 2. LA LATA (MÓVIL SAFARI) - MEDIA PIPE FACE TRACKER
     // ==========================================
     const MobileController = ({ hostId }) => {
       const [connected, setConnected] = useState(false);
       const [isSpraying, setIsSpraying] = useState(false);
-      const [permissionsGranted, setPermissionsGranted] = useState(false);
       const [showSettings, setShowSettings] = useState(false);
+      const [engineReady, setEngineReady] = useState(false);
       
       const connRef = useRef(null);
+      const videoRef = useRef(null);
+      const detectorRef = useRef(null);
+      const reqRef = useRef(null);
+      
+      // ANCLA MATEMÁTICA
+      const anchorRef = useRef({ cx: 0.5, cy: 0.5, width: 0.3 }); 
 
-      // --- ESTADO COMPLETO DEL CREADOR ---
+      // Estado Visual
       const [color, setColor] = useState(BRAND.NEON);
       const [brushType, setBrushType] = useState('fat');
       const [size, setSize] = useState(0.05);
@@ -316,14 +288,8 @@
       const [textureSize, setTextureSize] = useState(0.5);
       const [bloomIntensity, setBloomIntensity] = useState(1.5);
 
-      // Sincronizador Maestro
       useEffect(() => { 
-        if(connRef.current) {
-          connRef.current.send({ 
-            type: 'state', 
-            state: { color, brushType, size, dripIntensity, scatter, opacity, textureSize, bloomIntensity } 
-          });
-        }
+        if(connRef.current) connRef.current.send({ type: 'state', state: { color, brushType, size, dripIntensity, scatter, opacity, textureSize, bloomIntensity } });
       }, [color, brushType, size, dripIntensity, scatter, opacity, textureSize, bloomIntensity]);
 
       useEffect(() => {
@@ -332,49 +298,73 @@
           const conn = peer.connect(hostId);
           conn.on('open', () => {
             setConnected(true); connRef.current = conn;
-            // Force initial sync
             conn.send({ type: 'state', state: { color, brushType, size, dripIntensity, scatter, opacity, textureSize, bloomIntensity } });
           });
         });
         return () => peer.destroy();
       }, [hostId]);
 
-      const startSensors = () => {
-        setPermissionsGranted(true);
-        window.addEventListener('devicemotion', handleMotion);
-      };
-
-      const handleMotion = (e) => {
-        if (!connRef.current || !e.rotationRate) return;
-        let vx = e.rotationRate.beta || 0;  // Pitch (Arriba/Abajo)
-        let vy = e.rotationRate.gamma || 0; // Roll (Laterales)
-        
-        // Filtro Deadzone mínimo para estabilizar
-        if (Math.abs(vx) < 0.5) vx = 0;
-        if (Math.abs(vy) < 0.5) vy = 0;
-
-        connRef.current.send({ type: 'gyro_velocity', vx, vy, isSpraying: isSprayingRef.current });
-      };
-
       const isSprayingRef = useRef(isSpraying);
       useEffect(() => { isSprayingRef.current = isSpraying; }, [isSpraying]);
 
-      if (!permissionsGranted) {
-        return (
-          <div className="w-full h-screen bg-[#050505] flex flex-col items-center justify-center p-8">
-             <button onClick={async () => {
-                if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-                  const perm = await DeviceMotionEvent.requestPermission();
-                  if (perm === 'granted') startSensors();
-                } else startSensors();
-             }} className="w-full py-4 bg-[#FDCC0D] text-black font-black uppercase text-xs rounded-xl">
-               Activar IMU Vectorial
-             </button>
-          </div>
-        );
-      }
+      const initCameraAndCV = async () => {
+        try {
+          // 1. Iniciar MediaPipe (Safari Safe)
+          const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.17/wasm");
+          detectorRef.current = await FaceDetector.createFromOptions(vision, {
+            baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite`, delegate: "GPU" },
+            runningMode: "VIDEO"
+          });
 
-      // Helper para los Sliders
+          // 2. Iniciar Cámara Frontal (Safari obliga playsInline)
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } });
+          if(videoRef.current) {
+            videoRef.current.srcObject = stream;
+            videoRef.current.onloadedmetadata = () => {
+              videoRef.current.play();
+              setEngineReady(true);
+              renderLoop();
+            }
+          }
+        } catch(e) { console.error("CV Error:", e); }
+      };
+
+      const renderLoop = () => {
+        if(videoRef.current && detectorRef.current && connRef.current) {
+            const detections = detectorRef.current.detectForVideo(videoRef.current, performance.now());
+            if(detections.detections.length > 0) {
+                const face = detections.detections[0].boundingBox;
+                // Normalizar coords a la pantalla (0.0 a 1.0)
+                const cx = (face.originX + face.width / 2) / videoRef.current.videoWidth;
+                const cy = (face.originY + face.height / 2) / videoRef.current.videoHeight;
+                const normWidth = face.width / videoRef.current.videoWidth;
+
+                // Calcular Delta contra el Ancla
+                const dx = cx - anchorRef.current.cx;
+                const dy = cy - anchorRef.current.cy;
+                const dz = normWidth - anchorRef.current.width; // Cambio de tamaño = Profundidad (Z)
+
+                connRef.current.send({ type: 'face_pose', dx, dy, dz, isSpraying: isSprayingRef.current });
+            }
+        }
+        reqRef.current = requestAnimationFrame(renderLoop);
+      };
+
+      const setAnchor = () => {
+         // Lee el último frame de MediaPipe y lo setea como cero (0,0,0)
+         if(videoRef.current && detectorRef.current) {
+            const d = detectorRef.current.detectForVideo(videoRef.current, performance.now());
+            if(d.detections.length > 0) {
+                const face = d.detections[0].boundingBox;
+                anchorRef.current = {
+                    cx: (face.originX + face.width / 2) / videoRef.current.videoWidth,
+                    cy: (face.originY + face.height / 2) / videoRef.current.videoHeight,
+                    width: face.width / videoRef.current.videoWidth
+                };
+            }
+         }
+      };
+
       const SliderRow = ({ icon: Icon, label, min, max, step, value, setter }) => (
         <div className="flex items-center gap-3">
           <Icon className="w-4 h-4 text-neutral-500" />
@@ -385,72 +375,73 @@
         </div>
       );
 
+      if (!engineReady) {
+        return (
+          <div className="w-full h-screen bg-[#050505] flex flex-col items-center justify-center p-8 text-white">
+             <div className="mb-6 p-4 bg-[#FDCC0D]/10 rounded-full border border-[#FDCC0D]/30"><ScanFace className="w-12 h-12 text-[#FDCC0D]"/></div>
+             <h2 className="text-xl font-black uppercase text-center mb-2">Visión Computacional</h2>
+             <p className="text-[10px] text-neutral-400 text-center mb-8 uppercase tracking-widest">Requiere cámara frontal para rastrear tu rostro como ancla espacial 6DoF.</p>
+             <button onClick={initCameraAndCV} className="w-full py-4 bg-[#FDCC0D] text-black font-black uppercase text-xs rounded-xl shadow-[0_0_20px_rgba(253,204,13,0.3)]">
+               Iniciar Motor Safari
+             </button>
+             <video ref={videoRef} playsInline autoPlay muted className="hidden" />
+          </div>
+        );
+      }
+
       return (
-        <div className="w-full h-screen bg-[#050505] text-white flex flex-col select-none overflow-hidden touch-none">
-          {/* TOP BAR */}
+        <div className="w-full h-screen bg-[#050505] text-white flex flex-col select-none overflow-hidden touch-none relative">
+          <video ref={videoRef} playsInline autoPlay muted className="hidden" />
+          
           <div className="p-3 flex justify-between items-center bg-[#111] border-b border-white/5 z-10">
             <div className={`text-[9px] font-black uppercase tracking-widest ${connected ? 'text-emerald-400' : 'text-red-400'}`}>
-              {connected ? 'Conectado' : 'Buscando...'}
+              {connected ? 'Safari P2P Activo' : 'Buscando...'}
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setShowSettings(!showSettings)} className={`p-2 rounded-lg border ${showSettings ? 'bg-[#FDCC0D] text-black border-[#FDCC0D]' : 'bg-[#1a1a1a] text-neutral-400 border-white/10'}`}>
-                 <Settings2 className="w-4 h-4" />
-              </button>
-              <button onClick={() => connRef.current?.send({type: 'clear'})} className="p-2 bg-red-500/10 text-red-500 border border-red-500/30 rounded-lg">
-                 <Trash2 className="w-4 h-4"/>
-              </button>
+              <button onClick={() => setShowSettings(!showSettings)} className={`p-2 rounded-lg border ${showSettings ? 'bg-[#FDCC0D] text-black border-[#FDCC0D]' : 'bg-[#1a1a1a] text-neutral-400 border-white/10'}`}><Settings2 className="w-4 h-4" /></button>
+              <button onClick={() => connRef.current?.send({type: 'clear'})} className="p-2 bg-red-500/10 text-red-500 border border-red-500/30 rounded-lg"><Trash2 className="w-4 h-4"/></button>
             </div>
           </div>
 
           <div className="flex-1 flex flex-col p-3 gap-3 relative overflow-y-auto">
-            
-            {/* PANEL DE CONTROL COMPLETO (Colapsable) */}
             <AnimatePresence>
               {showSettings && (
                 <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="flex flex-col gap-3 overflow-hidden">
-                  
-                  {/* Color Piker */}
                   <div className="bg-[#1a1a1a] p-3 rounded-2xl border border-white/10 flex flex-col gap-2">
                     <span className="text-[10px] uppercase font-bold text-neutral-400 flex items-center gap-2"><Palette className="w-3 h-3"/> Espectro</span>
                     <div className="color-picker-custom"><HexColorPicker color={color} onChange={setColor} /></div>
                   </div>
-
-                  {/* Válvulas */}
                   <div className="flex gap-1.5">
                      {['skinny', 'fat', 'flare'].map(t => (
                         <button key={t} onClick={() => setBrushType(t)} className={`flex-1 py-2 rounded-lg font-bold uppercase text-[9px] border ${brushType === t ? 'bg-[#FDCC0D] text-black border-[#FDCC0D]' : 'bg-[#1a1a1a] text-neutral-400 border-white/5'}`}>{t}</button>
                      ))}
                   </div>
-
-                  {/* Sliders de Parámetros */}
                   <div className="bg-[#1a1a1a] p-4 rounded-2xl border border-white/10 flex flex-col gap-4">
                      <SliderRow icon={Sliders} label="Grosor Base" min="0.01" max="0.3" step="0.01" value={size} setter={setSize} />
-                     <SliderRow icon={Sun} label="Densidad / Opacidad" min="0.1" max="1.0" step="0.05" value={opacity} setter={setOpacity} />
+                     <SliderRow icon={Sun} label="Densidad" min="0.1" max="1.0" step="0.05" value={opacity} setter={setOpacity} />
                      <SliderRow icon={Activity} label="Dispersión" min="0.1" max="3.0" step="0.1" value={scatter} setter={setScatter} />
                      <SliderRow icon={Droplets} label="Gravedad (Drip)" min="0" max="3.0" step="0.1" value={dripIntensity} setter={setDripIntensity} />
-                     <SliderRow icon={Sparkle} label="Tamaño Partícula" min="0.1" max="2.0" step="0.1" value={textureSize} setter={setTextureSize} />
-                     <SliderRow icon={Wind} label="Emisión (Bloom)" min="0" max="4.0" step="0.1" value={bloomIntensity} setter={setBloomIntensity} />
+                     <SliderRow icon={Sparkle} label="Partícula" min="0.1" max="2.0" step="0.1" value={textureSize} setter={setTextureSize} />
+                     <SliderRow icon={Wind} label="Resplandor" min="0" max="4.0" step="0.1" value={bloomIntensity} setter={setBloomIntensity} />
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
 
-            {/* SPACER FLEXIBLE */}
             <div className="flex-1 min-h-[20px]" />
 
-            {/* BOTONES PRINCIPALES (Siempre abajo) */}
             <div className="flex flex-col gap-2 shrink-0">
-              <button onClick={() => connRef.current?.send({type: 'recenter'})} className="py-3 border border-white/10 bg-[#111] text-neutral-300 font-bold uppercase text-xs rounded-xl flex items-center justify-center gap-2 active:bg-white/10">
-                <Crosshair className="w-4 h-4 text-[#FDCC0D]" /> Centrar
+              <button onClick={setAnchor} className="py-3 border border-white/20 bg-[#111] text-neutral-300 font-bold uppercase text-xs rounded-xl flex items-center justify-center gap-2 active:bg-white/10">
+                <Crosshair className="w-4 h-4 text-[#FDCC0D]" /> Calibrar Ancla Frontal
               </button>
 
               <button
-                className={`w-full h-32 rounded-[2rem] flex flex-col items-center justify-center transition-all ${isSpraying ? 'bg-[#FDCC0D] scale-[0.98] shadow-[0_0_50px_rgba(253,204,13,0.5)]' : 'bg-[#1a1a1a] border border-white/10'}`}
+                className={`w-full h-32 rounded-[2rem] flex flex-col items-center justify-center transition-all ${isSpraying ? 'bg-[#FDCC0D] scale-[0.98] shadow-[0_0_50px_rgba(253,204,13,0.5)] border-2 border-[#FDCC0D]' : 'bg-[#1a1a1a] border-2 border-white/20'}`}
                 onTouchStart={(e) => { e.preventDefault(); setIsSpraying(true); }}
                 onTouchEnd={(e) => { e.preventDefault(); setIsSpraying(false); }}
               >
-                <Wind className={`w-8 h-8 mb-1 ${isSpraying ? 'text-black' : 'text-neutral-600'}`} />
-                <span className={`text-xl font-black uppercase tracking-tighter ${isSpraying ? 'text-black' : 'text-neutral-500'}`}>Gatillo</span>
+                <Wind className={`w-8 h-8 mb-1 ${isSpraying ? 'text-black' : 'text-neutral-500'}`} />
+                <span className={`text-xl font-black uppercase tracking-tighter ${isSpraying ? 'text-black' : 'text-neutral-400'}`}>Gatillo</span>
               </button>
             </div>
           </div>
