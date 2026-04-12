@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>SGX Spatial Graffiti (Safari/Face-Anchor Core)</title>
+  <title>SGX Spatial Graffiti (Safari Hardened)</title>
   
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } }</script>
@@ -50,11 +50,11 @@
     import { Peer } from 'peerjs';
     import { QRCodeSVG } from 'qrcode.react';
     import { HexColorPicker } from 'react-colorful';
-    import { Trash2, Crosshair, Wind, Palette, Sliders, Droplets, Activity, Sun, Sparkle, Settings2, ScanFace } from 'lucide-react';
+    import { Trash2, Crosshair, Wind, Palette, Sliders, Droplets, Activity, Sun, Sparkle, Settings2, ScanFace, ActivitySquare } from 'lucide-react';
 
     const BRAND = { YELLOW: '#FDCC0D', BLUE: '#32527B', BLACK: '#0A0A0A', NEON: '#E3FF00' };
 
-    // --- SPRAY MATH (Intacta) ---
+    // --- SPRAY MATH ---
     const SPRAY_TEXTURE = (() => {
       const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
       const ctx = canvas.getContext('2d');
@@ -139,7 +139,7 @@
     };
 
     // ==========================================
-    // 1. EL MURO (ESCRITORIO)
+    // EL MURO (ESCRITORIO)
     // ==========================================
     const DesktopCanvas = () => {
       const [peerId, setPeerId] = useState(null);
@@ -155,15 +155,13 @@
       const ctrlStateRef = useRef({ color: BRAND.NEON, size: 0.05, brushType: 'fat', opacity: 0.8, scatter: 1.0, dripIntensity: 1.0, textureSize: 0.5, bloomIntensity: 1.5 });
       const [ctrlState, setCtrlState] = useState(ctrlStateRef.current);
 
-      // Parámetros de sensibilidad espacial (Face Tracking)
-      const scaleX = 25.0; // Multiplicador X
-      const scaleY = 15.0; // Multiplicador Y
-      const scaleZ = 30.0; // Profundidad
+      const scaleX = 25.0; 
+      const scaleY = 15.0; 
+      const scaleZ = 30.0; 
 
       useEffect(() => {
         const peer = new Peer();
         peer.on('open', setPeerId);
-
         peer.on('connection', (conn) => {
           setClientConnected(true);
           conn.on('data', (data) => {
@@ -173,18 +171,14 @@
             }
             if (data.type === 'recenter') { posRef.current.set(0, 0, 0); }
 
-            // --- TRACKING SAFARI (VISIÓN COMPUTACIONAL) ---
             if (data.type === 'face_pose') {
-              // Mapeo inverso: Si el celular va a la derecha, la cara en cámara va a la izquierda (-dX).
-              // Z se calcula por el tamaño de la cara (más pequeña = más lejos de la cara = más cerca del Muro)
               const targetX = -data.dx * scaleX; 
               const targetY = -data.dy * scaleY;
               const targetZ = -data.dz * scaleZ; 
 
-              // Suavizado (Lerp) manual para evitar brincos de la cámara
-              posRef.current.x += (targetX - posRef.current.x) * 0.3;
-              posRef.current.y += (targetY - posRef.current.y) * 0.3;
-              posRef.current.z += (targetZ - posRef.current.z) * 0.3;
+              posRef.current.x += (targetX - posRef.current.x) * 0.4;
+              posRef.current.y += (targetY - posRef.current.y) * 0.4;
+              posRef.current.z += (targetZ - posRef.current.z) * 0.4;
 
               const isSpraying = data.isSpraying;
               
@@ -242,7 +236,7 @@
           <div className="absolute top-4 left-4 z-20">
             <div className="bg-[#1a1a1a]/80 backdrop-blur-xl border-l-4 border-l-[#FDCC0D] border border-white/5 p-2 rounded-r-lg">
               <h1 className="text-sm font-black uppercase leading-none">Spatial<span className="text-[#FDCC0D]">gineers</span></h1>
-              <p className="text-[6px] text-neutral-500 uppercase font-bold mt-0.5 tracking-[0.2em]">Safari CV-Anchor</p>
+              <p className="text-[6px] text-neutral-500 uppercase font-bold mt-0.5 tracking-[0.2em]">Safari CV-Anchor (Hardened)</p>
             </div>
           </div>
 
@@ -251,7 +245,6 @@
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
                 <div className="bg-[#111] border border-white/10 p-8 rounded-3xl flex flex-col items-center">
                   <h2 className="text-xl font-black uppercase tracking-tighter mb-2">Conecta Lata CV</h2>
-                  <p className="text-[10px] text-neutral-400 mb-6 font-bold tracking-widest text-center max-w-[200px]">Usa cámara frontal en Safari nativo.</p>
                   <div className="bg-white p-3 rounded-xl mb-4"><QRCodeSVG value={joinUrl} size={200} /></div>
                 </div>
               </motion.div>
@@ -262,23 +255,23 @@
     };
 
     // ==========================================
-    // 2. LA LATA (MÓVIL SAFARI) - MEDIA PIPE FACE TRACKER
+    // LA LATA (MÓVIL SAFARI) 
     // ==========================================
     const MobileController = ({ hostId }) => {
       const [connected, setConnected] = useState(false);
       const [isSpraying, setIsSpraying] = useState(false);
       const [showSettings, setShowSettings] = useState(false);
-      const [engineReady, setEngineReady] = useState(false);
+      const [engineStatus, setEngineStatus] = useState('Esperando Iniciación');
+      const [telemetry, setTelemetry] = useState({ x: 0, y: 0, z: 0, faces: 0 });
       
       const connRef = useRef(null);
       const videoRef = useRef(null);
       const detectorRef = useRef(null);
       const reqRef = useRef(null);
+      const lastVideoTime = useRef(-1);
       
-      // ANCLA MATEMÁTICA
       const anchorRef = useRef({ cx: 0.5, cy: 0.5, width: 0.3 }); 
 
-      // Estado Visual
       const [color, setColor] = useState(BRAND.NEON);
       const [brushType, setBrushType] = useState('fat');
       const [size, setSize] = useState(0.05);
@@ -308,51 +301,72 @@
       useEffect(() => { isSprayingRef.current = isSpraying; }, [isSpraying]);
 
       const initCameraAndCV = async () => {
+        setEngineStatus('Cargando IA...');
         try {
-          // 1. Iniciar MediaPipe (Safari Safe)
           const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.17/wasm");
           detectorRef.current = await FaceDetector.createFromOptions(vision, {
             baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite`, delegate: "GPU" },
             runningMode: "VIDEO"
           });
 
-          // 2. Iniciar Cámara Frontal (Safari obliga playsInline)
-          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } });
+          setEngineStatus('Pidiendo Cámara...');
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 640 } } });
+          
           if(videoRef.current) {
             videoRef.current.srcObject = stream;
+            // Safari Safe Playback
+            videoRef.current.setAttribute('playsinline', '');
+            videoRef.current.setAttribute('webkit-playsinline', '');
+            
             videoRef.current.onloadedmetadata = () => {
-              videoRef.current.play();
-              setEngineReady(true);
-              renderLoop();
+              videoRef.current.play().then(() => {
+                setEngineStatus('Activo (Pintando)');
+                renderLoop();
+              }).catch(e => setEngineStatus('Error Playback: ' + e.message));
             }
           }
-        } catch(e) { console.error("CV Error:", e); }
+        } catch(e) { 
+          setEngineStatus('Error IA: ' + e.message); 
+          console.error("CV Error:", e); 
+        }
       };
 
       const renderLoop = () => {
-        if(videoRef.current && detectorRef.current && connRef.current) {
-            const detections = detectorRef.current.detectForVideo(videoRef.current, performance.now());
-            if(detections.detections.length > 0) {
-                const face = detections.detections[0].boundingBox;
-                // Normalizar coords a la pantalla (0.0 a 1.0)
-                const cx = (face.originX + face.width / 2) / videoRef.current.videoWidth;
-                const cy = (face.originY + face.height / 2) / videoRef.current.videoHeight;
-                const normWidth = face.width / videoRef.current.videoWidth;
+        if(videoRef.current && detectorRef.current && videoRef.current.readyState >= 2) {
+            try {
+               let startTimeMs = performance.now();
+               if (lastVideoTime.current !== videoRef.current.currentTime) {
+                 lastVideoTime.current = videoRef.current.currentTime;
+                 const detections = detectorRef.current.detectForVideo(videoRef.current, startTimeMs);
+                 
+                 setTelemetry(prev => ({ ...prev, faces: detections.detections.length }));
 
-                // Calcular Delta contra el Ancla
-                const dx = cx - anchorRef.current.cx;
-                const dy = cy - anchorRef.current.cy;
-                const dz = normWidth - anchorRef.current.width; // Cambio de tamaño = Profundidad (Z)
+                 if(detections.detections.length > 0) {
+                    const face = detections.detections[0].boundingBox;
+                    const cx = (face.originX + face.width / 2) / videoRef.current.videoWidth;
+                    const cy = (face.originY + face.height / 2) / videoRef.current.videoHeight;
+                    const normWidth = face.width / videoRef.current.videoWidth;
 
-                connRef.current.send({ type: 'face_pose', dx, dy, dz, isSpraying: isSprayingRef.current });
+                    const dx = cx - anchorRef.current.cx;
+                    const dy = cy - anchorRef.current.cy;
+                    const dz = normWidth - anchorRef.current.width; 
+
+                    setTelemetry({ x: dx.toFixed(2), y: dy.toFixed(2), z: dz.toFixed(2), faces: 1 });
+
+                    if (connRef.current) {
+                       connRef.current.send({ type: 'face_pose', dx, dy, dz, isSpraying: isSprayingRef.current });
+                    }
+                 }
+               }
+            } catch (e) {
+               console.warn("CV Frame Error:", e);
             }
         }
         reqRef.current = requestAnimationFrame(renderLoop);
       };
 
       const setAnchor = () => {
-         // Lee el último frame de MediaPipe y lo setea como cero (0,0,0)
-         if(videoRef.current && detectorRef.current) {
+         if(videoRef.current && detectorRef.current && videoRef.current.readyState >= 2) {
             const d = detectorRef.current.detectForVideo(videoRef.current, performance.now());
             if(d.detections.length > 0) {
                 const face = d.detections[0].boundingBox;
@@ -375,27 +389,30 @@
         </div>
       );
 
-      if (!engineReady) {
+      if (engineStatus !== 'Activo (Pintando)') {
         return (
           <div className="w-full h-screen bg-[#050505] flex flex-col items-center justify-center p-8 text-white">
-             <div className="mb-6 p-4 bg-[#FDCC0D]/10 rounded-full border border-[#FDCC0D]/30"><ScanFace className="w-12 h-12 text-[#FDCC0D]"/></div>
+             <div className="mb-6 p-4 bg-[#FDCC0D]/10 rounded-full border border-[#FDCC0D]/30"><ScanFace className="w-12 h-12 text-[#FDCC0D] animate-pulse"/></div>
              <h2 className="text-xl font-black uppercase text-center mb-2">Visión Computacional</h2>
-             <p className="text-[10px] text-neutral-400 text-center mb-8 uppercase tracking-widest">Requiere cámara frontal para rastrear tu rostro como ancla espacial 6DoF.</p>
-             <button onClick={initCameraAndCV} className="w-full py-4 bg-[#FDCC0D] text-black font-black uppercase text-xs rounded-xl shadow-[0_0_20px_rgba(253,204,13,0.3)]">
-               Iniciar Motor Safari
+             <div className="bg-[#111] p-3 rounded-lg border border-white/10 w-full mb-8">
+               <p className="text-[10px] text-neutral-400 font-mono text-center">Status: {engineStatus}</p>
+             </div>
+             <button onClick={initCameraAndCV} className="w-full py-4 bg-[#FDCC0D] text-black font-black uppercase text-xs rounded-xl shadow-[0_0_20px_rgba(253,204,13,0.3)] active:scale-95 transition-transform">
+               Forzar Motor Safari
              </button>
-             <video ref={videoRef} playsInline autoPlay muted className="hidden" />
+             {/* CRÍTICO PARA SAFARI: Video tag explícito con todos los overrides */}
+             <video ref={videoRef} playsInline webkit-playsinline autoPlay muted disablePictureInPicture className="hidden" />
           </div>
         );
       }
 
       return (
         <div className="w-full h-screen bg-[#050505] text-white flex flex-col select-none overflow-hidden touch-none relative">
-          <video ref={videoRef} playsInline autoPlay muted className="hidden" />
+          <video ref={videoRef} playsInline webkit-playsinline autoPlay muted disablePictureInPicture className="hidden" />
           
           <div className="p-3 flex justify-between items-center bg-[#111] border-b border-white/5 z-10">
             <div className={`text-[9px] font-black uppercase tracking-widest ${connected ? 'text-emerald-400' : 'text-red-400'}`}>
-              {connected ? 'Safari P2P Activo' : 'Buscando...'}
+              {connected ? 'P2P Activo' : 'Buscando...'}
             </div>
             <div className="flex gap-2">
               <button onClick={() => setShowSettings(!showSettings)} className={`p-2 rounded-lg border ${showSettings ? 'bg-[#FDCC0D] text-black border-[#FDCC0D]' : 'bg-[#1a1a1a] text-neutral-400 border-white/10'}`}><Settings2 className="w-4 h-4" /></button>
@@ -404,6 +421,12 @@
           </div>
 
           <div className="flex-1 flex flex-col p-3 gap-3 relative overflow-y-auto">
+            {/* CONSOLA DE TELEMETRÍA */}
+            <div className="flex justify-between items-center px-2 py-1 bg-black/50 border border-white/5 rounded-md text-[8px] font-mono text-neutral-500 uppercase">
+              <span>{telemetry.faces > 0 ? '🟢 Rostro OK' : '🔴 Perdido'}</span>
+              <span>X:{telemetry.x} Y:{telemetry.y} Z:{telemetry.z}</span>
+            </div>
+
             <AnimatePresence>
               {showSettings && (
                 <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="flex flex-col gap-3 overflow-hidden">
@@ -432,13 +455,15 @@
 
             <div className="flex flex-col gap-2 shrink-0">
               <button onClick={setAnchor} className="py-3 border border-white/20 bg-[#111] text-neutral-300 font-bold uppercase text-xs rounded-xl flex items-center justify-center gap-2 active:bg-white/10">
-                <Crosshair className="w-4 h-4 text-[#FDCC0D]" /> Calibrar Ancla Frontal
+                <Crosshair className="w-4 h-4 text-[#FDCC0D]" /> Fijar Ancla Facial
               </button>
 
               <button
                 className={`w-full h-32 rounded-[2rem] flex flex-col items-center justify-center transition-all ${isSpraying ? 'bg-[#FDCC0D] scale-[0.98] shadow-[0_0_50px_rgba(253,204,13,0.5)] border-2 border-[#FDCC0D]' : 'bg-[#1a1a1a] border-2 border-white/20'}`}
-                onTouchStart={(e) => { e.preventDefault(); setIsSpraying(true); }}
-                onTouchEnd={(e) => { e.preventDefault(); setIsSpraying(false); }}
+                onPointerDown={(e) => { e.preventDefault(); setIsSpraying(true); }}
+                onPointerUp={(e) => { e.preventDefault(); setIsSpraying(false); }}
+                onPointerLeave={(e) => { e.preventDefault(); setIsSpraying(false); }}
+                onPointerCancel={(e) => { e.preventDefault(); setIsSpraying(false); }}
               >
                 <Wind className={`w-8 h-8 mb-1 ${isSpraying ? 'text-black' : 'text-neutral-500'}`} />
                 <span className={`text-xl font-black uppercase tracking-tighter ${isSpraying ? 'text-black' : 'text-neutral-400'}`}>Gatillo</span>
