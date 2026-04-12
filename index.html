@@ -3,20 +3,29 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>SGX Spatial Graffiti (WebXR Premium Tier)</title>
+  <title>SGX Spatial Graffiti (WebXR Bare-Metal Core)</title>
   
   <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } }
-  </script>
+  <script>tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } }</script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
     body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #050505; touch-action: none; overscroll-behavior: none; }
     #root { width: 100%; height: 100%; }
     .color-picker-custom .react-colorful { width: 100%; height: 120px; border-radius: 12px; }
-    ::-webkit-scrollbar { width: 4px; }
-    ::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); }
-    ::-webkit-scrollbar-thumb { background: rgba(253,204,13,0.5); border-radius: 4px; }
+    /* Estilizar el botón nativo de Three.js para que no parezca un botón por defecto */
+    #ARButton {
+        background-color: #FDCC0D !important;
+        color: #000 !important;
+        font-family: 'Inter', sans-serif !important;
+        font-weight: 900 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.1em !important;
+        border-radius: 16px !important;
+        padding: 20px !important;
+        border: none !important;
+        bottom: 40px !important;
+        box-shadow: 0 10px 30px rgba(253,204,13,0.3) !important;
+    }
   </style>
 
   <script type="importmap">
@@ -27,10 +36,10 @@
         "react-dom": "https://esm.sh/react-dom@18.2.0",
         "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
         "three": "https://esm.sh/three@0.160.0",
+        "three/addons/": "https://esm.sh/three@0.160.0/examples/jsm/",
         "@react-three/fiber": "https://esm.sh/@react-three/fiber@8.15.12?external=react,react-dom,three",
         "@react-three/drei": "https://esm.sh/@react-three/drei@9.96.1?external=react,react-dom,three,@react-three/fiber",
         "@react-three/postprocessing": "https://esm.sh/@react-three/postprocessing@2.16.0?external=react,react-dom,three,@react-three/fiber",
-        "@react-three/xr": "https://esm.sh/@react-three/xr@5.7.1?external=react,react-dom,three,@react-three/fiber",
         "framer-motion": "https://esm.sh/framer-motion@10.16.4?external=react,react-dom",
         "lucide-react": "https://esm.sh/lucide-react@0.303.0?external=react",
         "react-colorful": "https://esm.sh/react-colorful@5.6.1?external=react",
@@ -47,20 +56,19 @@
     import React, { useEffect, useRef, useState, useMemo } from 'react';
     import { createRoot } from 'react-dom/client';
     import * as THREE from 'three';
+    import { ARButton } from 'three/addons/webxr/ARButton.js';
     import { Canvas, useFrame } from '@react-three/fiber';
     import { OrbitControls, PerspectiveCamera, Grid } from '@react-three/drei';
     import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
-    import { ARButton, XR, useXR } from '@react-three/xr';
     import { motion, AnimatePresence } from 'framer-motion';
     import { Peer } from 'peerjs';
     import { QRCodeSVG } from 'qrcode.react';
     import { HexColorPicker } from 'react-colorful';
-    import { Trash2, Crosshair, Wind, Palette, Sliders, Droplets, Activity, Sun, Sparkle, Settings2 } from 'lucide-react';
+    import { Trash2, Palette, Sliders, Droplets, Activity, Sun, Sparkle, Wind } from 'lucide-react';
 
-    // --- Core Constants ---
     const BRAND = { YELLOW: '#FDCC0D', BLUE: '#32527B', BLACK: '#0A0A0A', NEON: '#E3FF00' };
 
-    // --- Math & Textures ---
+    // --- SPRAY MATH & RENDERER (El Muro - Intacto y hermoso) ---
     const SPRAY_TEXTURE = (() => {
       const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
       const ctx = canvas.getContext('2d');
@@ -83,7 +91,6 @@
       return { capSpread: 1.8, capDensity: 1.5 };
     };
 
-    // --- 3D Volumetric Engine ---
     const GraffitiStroke = React.memo(({ stroke }) => {
       const points = useMemo(() => stroke.points.map(p => new THREE.Vector3(p.x, p.y, p.z)), [stroke.points]);
       if (points.length < 2) return null;
@@ -97,7 +104,6 @@
           const p1 = points[i - 1], p2 = points[i], dist = p1.distanceTo(p2), dir = new THREE.Vector3().subVectors(p2, p1).normalize();
           const dens = Math.max(1, 1 / (dist + 0.005)) * 25;
           const segPoints = Math.floor(dens * opacity * 30 * capDensity);
-          
           for (let j = 0; j < segPoints; j++) {
             temp.lerpVectors(p1, p2, j / segPoints);
             const isCore = Math.random() > 0.85, spread = (isCore ? 0.25 : 1.1) * size * capSpread * (0.3 + opacity * 0.7) * scatter;
@@ -122,10 +128,6 @@
             </bufferGeometry>
             <pointsMaterial size={textureSize * (0.03 + opacity * 0.07)} vertexColors transparent opacity={opacity * 0.9} map={SPRAY_TEXTURE} alphaTest={0.001} depthWrite={false} sizeAttenuation={true} />
           </points>
-          <mesh>
-            <tubeGeometry args={[new THREE.CatmullRomCurve3(points), Math.min(60, points.length), size * capSpread * 0.08 * opacity, 6, false]} />
-            <meshBasicMaterial color={color} transparent opacity={opacity * 0.3} />
-          </mesh>
         </group>
       );
     });
@@ -150,7 +152,7 @@
     };
 
     // ==========================================
-    // 1. EL MURO (ESCRITORIO / RENDER SERVER)
+    // EL MURO (ESCRITORIO / SERVER)
     // ==========================================
     const DesktopCanvas = () => {
       const [peerId, setPeerId] = useState(null);
@@ -166,42 +168,25 @@
       const ctrlStateRef = useRef({ color: BRAND.NEON, size: 0.05, brushType: 'fat', opacity: 0.8, scatter: 1.0, dripIntensity: 1.0, textureSize: 0.5, bloomIntensity: 1.5 });
       const [ctrlState, setCtrlState] = useState(ctrlStateRef.current);
 
-      // --- ARQUITECTURA DE ANCLAJE 6DoF ---
-      const anchorRef = useRef({ x: 0, y: 0, z: 0 });
-      let needsAnchor = false; 
-      const scaleMultiplier = 15.0; // Multiplicador de escala física vs virtual
+      // Multiplicador espacial (Ajusta esto si quieres que un movimiento pequeño en AR pinte mucho en el Muro)
+      const scaleMultiplier = 15.0; 
 
       useEffect(() => {
         const peer = new Peer();
         peer.on('open', setPeerId);
-
         peer.on('connection', (conn) => {
           setClientConnected(true);
           conn.on('data', (data) => {
-            
             if (data.type === 'state') {
               ctrlStateRef.current = { ...ctrlStateRef.current, ...data.state };
               setCtrlState(ctrlStateRef.current);
             }
-            
-            // Cuando la Lata pide un ancla, el Muro levanta la bandera
-            if (data.type === 'request_anchor') {
-              needsAnchor = true;
-            }
 
-            // --- TRACKING SLAM (WebXR) ---
             if (data.type === 'ar_pose') {
-              
-              // Si la bandera está levantada, el Muro atrapa esta coordenada y la sella como el nuevo 0,0,0
-              if (needsAnchor) {
-                 anchorRef.current = { x: data.x, y: data.y, z: data.z };
-                 needsAnchor = false;
-              }
-
-              // Geometría Relativa
-              const targetX = (data.x - anchorRef.current.x) * scaleMultiplier;
-              const targetY = (data.y - anchorRef.current.y) * scaleMultiplier;
-              const targetZ = (data.z - anchorRef.current.z) * scaleMultiplier;
+              // Recibimos la posición relativa desde la lata
+              const targetX = data.x * scaleMultiplier; 
+              const targetY = data.y * scaleMultiplier;
+              const targetZ = data.z * scaleMultiplier; 
 
               posRef.current.set(targetX, targetY, targetZ);
 
@@ -228,7 +213,6 @@
                 }
               }
             }
-
             if (data.type === 'clear') { strokesRef.current = []; setStrokes([]); currentStrokeRef.current = []; setActivePoints([]); }
           });
           conn.on('close', () => setClientConnected(false));
@@ -246,7 +230,6 @@
               <color attach="background" args={[BRAND.BLACK]} />
               <ambientLight intensity={0.5} />
               <pointLight position={[10, 10, 10]} intensity={2} color={BRAND.YELLOW} />
-              
               <Grid infiniteGrid fadeDistance={80} cellSize={1} sectionColor={BRAND.BLUE} cellColor="#1a1a1a" position={[0, -10, 0]} />
 
               {strokes.map((s, i) => <GraffitiStroke key={i} stroke={s} />)}
@@ -261,19 +244,19 @@
           </div>
 
           <div className="absolute top-4 left-4 z-20">
-            <div className="bg-[#1a1a1a]/80 backdrop-blur-xl border-l-4 border-l-[#FDCC0D] border border-white/5 p-2 rounded-r-lg shadow-2xl">
+            <div className="bg-[#1a1a1a]/80 backdrop-blur-xl border-l-4 border-l-[#FDCC0D] border border-white/5 p-2 rounded-r-lg">
               <h1 className="text-sm font-black uppercase leading-none">Spatial<span className="text-[#FDCC0D]">gineers</span></h1>
-              <p className="text-[6px] text-neutral-500 uppercase font-bold mt-0.5 tracking-[0.2em]">Tier 1: WebXR Engine</p>
+              <p className="text-[6px] text-neutral-500 uppercase font-bold mt-0.5 tracking-[0.2em]">Tier 1: Bare-Metal WebXR</p>
             </div>
           </div>
 
           <AnimatePresence>
             {!clientConnected && peerId && (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
-                <div className="bg-[#111] border border-white/10 p-8 rounded-3xl flex flex-col items-center shadow-[0_0_50px_rgba(0,0,0,1)]">
+                <div className="bg-[#111] border border-white/10 p-8 rounded-3xl flex flex-col items-center">
                   <h2 className="text-xl font-black uppercase tracking-tighter mb-2">Conecta Lata XR</h2>
-                  <p className="text-[10px] text-neutral-500 mb-6 font-bold tracking-widest text-center">Hardware Controlado (Chrome Android)</p>
-                  <div className="bg-white p-3 rounded-xl mb-4"><QRCodeSVG value={joinUrl} size={220} /></div>
+                  <p className="text-[10px] text-neutral-500 mb-6 font-bold tracking-widest text-center">Compatible WebXR Viewer</p>
+                  <div className="bg-white p-3 rounded-xl mb-4"><QRCodeSVG value={joinUrl} size={200} /></div>
                 </div>
               </motion.div>
             )}
@@ -283,28 +266,14 @@
     };
 
     // ==========================================
-    // 2. LA LATA (MÓVIL / HARDWARE CONTROLADO)
+    // LA LATA (MÓVIL / HARDWARE CONTROLADO)
     // ==========================================
-    
-    // Extractor de Pose Silencioso
-    const PoseTracker = ({ connRef, isSprayingRef }) => {
-      useFrame((state) => {
-        if (connRef.current && state.gl.xr.isPresenting) {
-          const { x, y, z } = state.camera.position;
-          connRef.current.send({ type: 'ar_pose', x, y, z, isSpraying: isSprayingRef.current });
-        }
-      });
-      return null;
-    };
-
     const MobileController = ({ hostId }) => {
       const [connected, setConnected] = useState(false);
-      const [isSpraying, setIsSpraying] = useState(false);
-      const [showSettings, setShowSettings] = useState(false);
-      const [isARActive, setIsARActive] = useState(false);
-      
       const connRef = useRef(null);
+      const canvasContainerRef = useRef(null);
 
+      // Estado del creador
       const [color, setColor] = useState(BRAND.NEON);
       const [brushType, setBrushType] = useState('fat');
       const [size, setSize] = useState(0.05);
@@ -327,11 +296,74 @@
             conn.send({ type: 'state', state: { color, brushType, size, dripIntensity, scatter, opacity, textureSize, bloomIntensity } });
           });
         });
-        return () => peer.destroy();
-      }, [hostId]);
 
-      const isSprayingRef = useRef(isSpraying);
-      useEffect(() => { isSprayingRef.current = isSpraying; }, [isSpraying]);
+        // --- BARE METAL THREE.JS XR INIT (El Bypass de Mozilla) ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.xr.enabled = true;
+        
+        if (canvasContainerRef.current) {
+            canvasContainerRef.current.appendChild(renderer.domElement);
+        }
+
+        // Creamos el botón nativo de Three.js (Cero fallos con Mozilla)
+        const arBtn = ARButton.createButton(renderer, { requiredFeatures: ['local'] });
+        document.body.appendChild(arBtn);
+
+        // Control del Gatillo (La pantalla entera)
+        const controller = renderer.xr.getController(0);
+        scene.add(controller);
+
+        let isSpraying = false;
+        // En WebXR Viewer, tocar la pantalla dispara 'selectstart'
+        controller.addEventListener('selectstart', () => { isSpraying = true; });
+        controller.addEventListener('selectend', () => { isSpraying = false; });
+
+        let anchorSet = false;
+        let anchorPos = new THREE.Vector3();
+
+        renderer.setAnimationLoop(() => {
+            if (renderer.xr.isPresenting && connRef.current) {
+                // Ocultar la UI de HTML cuando estamos en AR
+                document.getElementById('mobile-ui-panel').style.display = 'none';
+
+                const camPos = renderer.xr.getCamera(camera).position;
+
+                // El Ancla se setea automáticamente en el primer frame de AR
+                if (!anchorSet && (camPos.x !== 0 || camPos.y !== 0 || camPos.z !== 0)) {
+                    anchorPos.copy(camPos);
+                    anchorSet = true;
+                }
+
+                if (anchorSet) {
+                    connRef.current.send({
+                        type: 'ar_pose',
+                        x: camPos.x - anchorPos.x,
+                        y: camPos.y - anchorPos.y,
+                        z: camPos.z - anchorPos.z,
+                        isSpraying: isSpraying
+                    });
+                }
+            } else {
+                // Mostrar la UI cuando no estamos en AR
+                const panel = document.getElementById('mobile-ui-panel');
+                if(panel) panel.style.display = 'flex';
+                anchorSet = false; // Resetear ancla si sale
+            }
+            renderer.render(scene, camera);
+        });
+
+        return () => {
+          peer.destroy();
+          renderer.setAnimationLoop(null);
+          if (arBtn.parentNode) arBtn.parentNode.removeChild(arBtn);
+          if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
+        };
+      }, [hostId]);
 
       const SliderRow = ({ icon: Icon, label, min, max, step, value, setter }) => (
         <div className="flex items-center gap-3">
@@ -344,90 +376,46 @@
       );
 
       return (
-        <div className="w-full h-screen bg-[#050505] text-white flex flex-col select-none overflow-hidden touch-none relative">
+        <div className="w-full h-screen bg-[#050505] text-white flex flex-col select-none touch-none relative overflow-hidden">
           
-          {/* BOTÓN NATIVO WEBXR (Magia pura, inyecta la sesión de cámara sin fricción) */}
-          <ARButton 
-            className="!absolute !bottom-12 !left-1/2 !-translate-x-1/2 !bg-[#FDCC0D] !text-black !font-black !uppercase !tracking-widest !rounded-2xl !py-4 !px-8 !z-50 !shadow-[0_0_30px_rgba(253,204,13,0.3)] active:!scale-95 !transition-transform"
-            sessionInit={{ optionalFeatures: ['dom-overlay'], domOverlay: { root: document.getElementById('xr-ui-overlay') } }}
-          >
-            {(status) => status === 'unsupported' ? 'Dispositivo Incompatible' : 'INICIAR RASTREO 6DoF'}
-          </ARButton>
+          {/* Contenedor WebGL Puro */}
+          <div ref={canvasContainerRef} className="absolute inset-0 z-0 pointer-events-none"></div>
 
-          {/* CANVAS AR INVISIBLE (Solo saca datos del hardware) */}
-          <Canvas className="absolute inset-0 pointer-events-none z-0">
-            <XR onSessionStart={() => setIsARActive(true)} onSessionEnd={() => setIsARActive(false)}>
-              <PoseTracker connRef={connRef} isSprayingRef={isSprayingRef} />
-            </XR>
-          </Canvas>
-
-          {/* UI OVERLAY (Flota sobre la cámara AR o el fondo negro si no ha iniciado) */}
-          <div id="xr-ui-overlay" className={`absolute inset-0 flex flex-col pointer-events-none z-10 transition-opacity ${isARActive ? 'opacity-100' : 'opacity-0'}`}>
-            <div className="p-3 flex justify-between items-center pointer-events-auto">
-              <div className={`text-[9px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg bg-black/50 backdrop-blur-md border ${connected ? 'text-emerald-400 border-emerald-500/30' : 'text-red-400 border-red-500/30'}`}>
-                {connected ? 'P2P Activo' : 'Buscando...'}
+          {/* Panel de UI (Desaparece al entrar a AR) */}
+          <div id="mobile-ui-panel" className="absolute inset-0 z-10 flex flex-col p-3 gap-3 bg-[#050505] overflow-y-auto pb-32">
+            
+            <div className="flex justify-between items-center mb-2">
+              <div className={`text-[9px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg border ${connected ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' : 'text-red-400 border-red-500/30 bg-red-500/10'}`}>
+                {connected ? 'Enlazado al Muro' : 'Buscando...'}
               </div>
-              <div className="flex gap-2">
-                <button onClick={() => setShowSettings(!showSettings)} className={`p-2 rounded-lg border bg-black/50 backdrop-blur-md ${showSettings ? 'text-[#FDCC0D] border-[#FDCC0D]' : 'text-neutral-400 border-white/10'}`}>
-                   <Settings2 className="w-4 h-4" />
-                </button>
-                <button onClick={() => connRef.current?.send({type: 'clear'})} className="p-2 bg-red-500/10 text-red-500 border border-red-500/30 rounded-lg backdrop-blur-md">
-                   <Trash2 className="w-4 h-4"/>
-                </button>
-              </div>
+              <button onClick={() => connRef.current?.send({type: 'clear'})} className="p-2 bg-red-500/10 text-red-500 border border-red-500/30 rounded-lg">
+                 <Trash2 className="w-4 h-4"/>
+              </button>
             </div>
 
-            <div className="flex-1 flex flex-col p-3 gap-3 relative pointer-events-auto overflow-y-auto">
-              
-              <AnimatePresence>
-                {showSettings && (
-                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="flex flex-col gap-3 overflow-hidden">
-                    <div className="bg-black/80 backdrop-blur-xl p-3 rounded-2xl border border-white/10 flex flex-col gap-2">
-                      <span className="text-[10px] uppercase font-bold text-neutral-400 flex items-center gap-2"><Palette className="w-3 h-3"/> Espectro</span>
-                      <div className="color-picker-custom"><HexColorPicker color={color} onChange={setColor} /></div>
-                    </div>
+            <div className="bg-[#1a1a1a] p-3 rounded-2xl border border-white/10 flex flex-col gap-2">
+              <span className="text-[10px] uppercase font-bold text-neutral-400 flex items-center gap-2"><Palette className="w-3 h-3"/> Pigmento</span>
+              <div className="color-picker-custom"><HexColorPicker color={color} onChange={setColor} /></div>
+            </div>
 
-                    <div className="flex gap-1.5">
-                       {['skinny', 'fat', 'flare'].map(t => (
-                          <button key={t} onClick={() => setBrushType(t)} className={`flex-1 py-2 rounded-lg font-bold uppercase text-[9px] border bg-black/80 backdrop-blur-xl ${brushType === t ? 'text-[#FDCC0D] border-[#FDCC0D]' : 'text-neutral-400 border-white/5'}`}>{t}</button>
-                       ))}
-                    </div>
+            <div className="flex gap-1.5">
+               {['skinny', 'fat', 'flare'].map(t => (
+                  <button key={t} onClick={() => setBrushType(t)} className={`flex-1 py-3 rounded-lg font-bold uppercase text-[9px] border ${brushType === t ? 'bg-[#FDCC0D] text-black border-[#FDCC0D]' : 'bg-[#1a1a1a] text-neutral-400 border-white/5'}`}>{t}</button>
+               ))}
+            </div>
 
-                    <div className="bg-black/80 backdrop-blur-xl p-4 rounded-2xl border border-white/10 flex flex-col gap-4">
-                       <SliderRow icon={Sliders} label="Grosor Base" min="0.01" max="0.3" step="0.01" value={size} setter={setSize} />
-                       <SliderRow icon={Sun} label="Densidad" min="0.1" max="1.0" step="0.05" value={opacity} setter={setOpacity} />
-                       <SliderRow icon={Activity} label="Dispersión" min="0.1" max="3.0" step="0.1" value={scatter} setter={setScatter} />
-                       <SliderRow icon={Droplets} label="Gravedad (Drip)" min="0" max="3.0" step="0.1" value={dripIntensity} setter={setDripIntensity} />
-                       <SliderRow icon={Sparkle} label="Partícula" min="0.1" max="2.0" step="0.1" value={textureSize} setter={setTextureSize} />
-                       <SliderRow icon={Wind} label="Resplandor" min="0" max="4.0" step="0.1" value={bloomIntensity} setter={setBloomIntensity} />
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              <div className="flex-1 min-h-[20px]" />
-
-              <div className="flex flex-col gap-2 shrink-0">
-                {/* BOTÓN MAGNÍFICO DE ANCLAJE */}
-                <button 
-                  onClick={() => connRef.current?.send({type: 'request_anchor'})} 
-                  className="py-4 border border-white/20 bg-black/50 backdrop-blur-md text-neutral-300 font-bold uppercase text-xs rounded-xl flex items-center justify-center gap-2 active:bg-white/10"
-                >
-                  <Crosshair className="w-4 h-4 text-[#FDCC0D]" /> Fijar Centro
-                </button>
-
-                {/* GATILLO INMUNE A SAFARI QUIRKS */}
-                <button
-                  className={`w-full h-32 rounded-[2rem] flex flex-col items-center justify-center transition-all backdrop-blur-md ${isSpraying ? 'bg-[#FDCC0D]/90 scale-[0.98] shadow-[0_0_50px_rgba(253,204,13,0.5)] border-2 border-[#FDCC0D]' : 'bg-black/50 border-2 border-white/20'}`}
-                  onPointerDown={(e) => { e.preventDefault(); setIsSpraying(true); }}
-                  onPointerUp={(e) => { e.preventDefault(); setIsSpraying(false); }}
-                  onPointerLeave={(e) => { e.preventDefault(); setIsSpraying(false); }}
-                  onPointerCancel={(e) => { e.preventDefault(); setIsSpraying(false); }}
-                >
-                  <Wind className={`w-8 h-8 mb-1 ${isSpraying ? 'text-black' : 'text-neutral-400'}`} />
-                  <span className={`text-xl font-black uppercase tracking-tighter ${isSpraying ? 'text-black' : 'text-neutral-300'}`}>Gatillo</span>
-                </button>
-              </div>
+            <div className="bg-[#1a1a1a] p-4 rounded-2xl border border-white/10 flex flex-col gap-4">
+               <SliderRow icon={Sliders} label="Grosor Base" min="0.01" max="0.3" step="0.01" value={size} setter={setSize} />
+               <SliderRow icon={Sun} label="Densidad" min="0.1" max="1.0" step="0.05" value={opacity} setter={setOpacity} />
+               <SliderRow icon={Activity} label="Dispersión" min="0.1" max="3.0" step="0.1" value={scatter} setter={setScatter} />
+               <SliderRow icon={Droplets} label="Gravedad (Drip)" min="0" max="3.0" step="0.1" value={dripIntensity} setter={setDripIntensity} />
+               <SliderRow icon={Sparkle} label="Partícula" min="0.1" max="2.0" step="0.1" value={textureSize} setter={setTextureSize} />
+               <SliderRow icon={Wind} label="Resplandor" min="0" max="4.0" step="0.1" value={bloomIntensity} setter={setBloomIntensity} />
+            </div>
+            
+            <div className="mt-4 text-center">
+                <p className="text-[10px] text-[#FDCC0D] font-bold uppercase tracking-widest mb-1">Instrucciones AR</p>
+                <p className="text-[9px] text-neutral-500 uppercase tracking-widest leading-relaxed">Configura la lata primero. Presiona ENTER AR abajo. La posición donde empieces será tu centro. Toca cualquier parte de la pantalla para pintar.</p>
             </div>
           </div>
         </div>
@@ -438,7 +426,6 @@
       const hostId = new URLSearchParams(window.location.search).get('host');
       return hostId ? <MobileController hostId={hostId} /> : <DesktopCanvas />;
     }
-    
     createRoot(document.getElementById('root')).render(<App />);
   </script>
 </body>
