@@ -1,0 +1,5 @@
+{
+  "name": "SGX Spatial Graffiti",
+  "description": "Spatialgineers AR & device-assisted 3D graffiti studio — paint with your phone as an IMU spray can, track your hand in AR, or use your phone as a live paint selector.",
+  "requestFramePermissions": ["camera"]
+}
