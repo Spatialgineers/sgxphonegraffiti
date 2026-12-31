@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { getT } from '../i18n';
+import { insiste } from '../insiste';
 import { logros, MISIONES, type Bitacora, type MisionId, type TrazoHecho } from './misiones';
 import { BASE_SUMMIT, creaPase, type EstadoPase } from './pase-sgx.mjs';
 
@@ -45,7 +46,7 @@ let nube: Promise<Nube> | null = null;
 
 export function abreNube(): Promise<Nube> {
   nube ??= (async () => {
-    const [{ initializeApp }, auth, fs] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore/lite')]);
+    const [{ initializeApp }, auth, fs] = await insiste(() => Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore/lite')]));
     const app = initializeApp(FIREBASE);
     const a = auth.getAuth(app);
     const pase = creaPase({

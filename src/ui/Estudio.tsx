@@ -5,6 +5,7 @@ import { AerosolAudioEngine } from '../engine/audioEngine';
 import { GraffitiSceneEngine } from '../engine/graffitiScene';
 import { alEscoger } from '../estudio/ajustes';
 import { alTrazo, cambia, elMotor, gira, hace, monta, nombreDeObra, pon, suena, useEstudio, type PanelId } from '../estudio/estudio';
+import { vigilaVersion } from '../estudio/version';
 import { getT, ponLang, useLang, useT } from '../i18n';
 import { abrePase } from '../pase/pase';
 import { Avisos, Filtros } from './Avisos';
@@ -76,6 +77,8 @@ function useEstado(): { texto: string; alerta: boolean } {
 /** Monta el motor y le dice cuánto tapan los paneles. */
 function useMotor(hueco: React.RefObject<HTMLDivElement | null>) {
   const lienzo = useRef<HTMLDivElement>(null);
+  const [perdido, setPerdido] = useState(false);
+  if (perdido) throw new Error(getT().sinDibujo);
   useEffect(() => {
     const caja = lienzo.current!;
     const audio = new AerosolAudioEngine();
@@ -90,6 +93,12 @@ function useMotor(hueco: React.RefObject<HTMLDivElement | null>) {
       onTrazo: alTrazo,
     });
     monta(motor, audio);
+    // Si el equipo suelta el dibujo y no vuelve en cinco segundos, se dice.
+    let suelto = 0;
+    const alPerder = (e: Event) => (e.preventDefault(), (suelto = window.setTimeout(() => setPerdido(true), 5000)));
+    const alVolver = () => clearTimeout(suelto);
+    caja.addEventListener('webglcontextlost', alPerder, true);
+    caja.addEventListener('webglcontextrestored', alVolver, true);
     const mide = () => {
       const a = caja.getBoundingClientRect();
       const b = hueco.current?.getBoundingClientRect();
@@ -101,6 +110,9 @@ function useMotor(hueco: React.RefObject<HTMLDivElement | null>) {
     mide();
     return () => {
       ojo.disconnect();
+      clearTimeout(suelto);
+      caja.removeEventListener('webglcontextlost', alPerder, true);
+      caja.removeEventListener('webglcontextrestored', alVolver, true);
       monta(null, null);
       motor.dispose();
       audio.dispose();
@@ -125,6 +137,7 @@ export default function Estudio() {
   useTeclado();
 
   useEffect(() => void abreAlmacen(), []);
+  useEffect(vigilaVersion, []);
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);

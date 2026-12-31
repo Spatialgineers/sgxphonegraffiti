@@ -1,0 +1,35 @@
+# SGX-Rffiti en AI Studio
+
+GitHub `main` es la fuente de la verdad. AI Studio jala `main` y publica en Cloud Run. El código no se cambia en AI Studio y no se sube a GitHub desde ahí.
+
+## Publicar
+
+1. En AI Studio, abre la app conectada a `Spatialgineers/sgxphonegraffiti`. Si avisa que tiene cambios sin subir, descártalos.
+2. **Pull changes**, hasta que no quede nada por jalar, y recarga la vista previa.
+3. **Publish**.
+4. La primera vez, y cada vez que cambie la dirección: Firebase → Authentication → Settings → Authorized domains, y añade el dominio publicado. Sin eso Google no deja entrar al SGX Pass; lo demás funciona.
+5. Verifica que lo publicado es lo nuevo: `https://<la app>/health` tiene que decir `"ok":true`.
+
+## Lo que necesita
+
+- **Secretos:** ninguno. La app no usa Gemini, Claude ni otra llave.
+- **Base de datos:** ninguna propia. Las obras se guardan en el navegador de cada persona. El SGX Pass usa la del Summit, y sus reglas viven en `summitxr`. No hay reglas que publicar desde este repo.
+- **`firebase-applet-config.json`:** no hace falta. Si AI Studio lo crea, se deja.
+- **Cloud Run:** cualquier número de instancias. El servidor no guarda nada en memoria.
+- **Permisos de la vista previa:** cámara (`metadata.json`).
+
+## La vista previa
+
+- `npm run dev` empaqueta la app y la sirve con el mismo servidor de producción. Al abrir enseña «Preparando la lata» unos segundos y se recarga sola.
+- **Si dice «A la app le falta algo»**, trae la lista de los archivos que no llegaron. "Pull changes" otra vez y recargar. No le des a "Fix".
+- **El teléfono de lata y el SGX Pass se prueban en la app publicada**, no en la vista previa: el código QR lleva a la dirección de la vista previa, que pide entrar a AI Studio, y Google puede no abrir su ventana dentro del panel.
+
+## SGX Pass
+
+`app="graffiti"`, categoría `graffiti_quest`: 80 XP por misión, 12 por cuenta. Van 9 misiones y 460 XP, en `src/pase/misiones.ts`. El id de una misión no se cambia ni se reusa. Al añadir una, sube también el número en `scripts/sello/sello.src.js` de `summitxr`.
+
+La regla `graffiti_quest` tiene que estar publicada en la base del Summit. Hasta entonces el XP espera en el equipo de cada persona y no se pierde.
+
+## Antes de subir
+
+`npm run archivos`, `npm run lint`, `npm test` y `npm run build`. `server.js` va en el mismo commit que `server.ts`. `package-lock.json` no se sube.

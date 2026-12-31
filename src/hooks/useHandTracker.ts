@@ -5,6 +5,7 @@ import {
   detectFingerPinchGesture,
   FingerPinchState,
 } from '../engine/sprayMath';
+import { insiste } from '../insiste';
 import { FingerGestureSlot } from '../types/graffiti';
 
 export interface TrackedHandFrame {
@@ -153,7 +154,7 @@ export function useHandTracker({
 
         // Load MediaPipe HandLandmarker with numHands: 2 for two-handed AR painting!
         if (!landmarkerRef.current) {
-          const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
+          const { FilesetResolver, HandLandmarker } = await insiste(() => import('@mediapipe/tasks-vision'));
           const vision = await FilesetResolver.forVisionTasks(
             `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${__MEDIAPIPE_VERSION__}/wasm`
           );

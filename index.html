@@ -22,6 +22,20 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Si el código no llega o se cae antes de pintar nada, la página lo dice en vez de quedarse en azul.
+      (function () {
+        var razon = '';
+        addEventListener('error', function (e) { razon = razon || e.message || (e.target && (e.target.src || e.target.href)) || ''; }, true);
+        addEventListener('unhandledrejection', function (e) { razon = razon || String((e.reason && e.reason.message) || e.reason || ''); });
+        setTimeout(function () {
+          var r = document.getElementById('root');
+          if (r.childElementCount) return;
+          r.innerHTML = '<div style="position:fixed;inset:0;display:grid;place-content:center;justify-items:start;gap:14px;padding:24px;background:#05080f;color:#fff;font:16px/1.5 system-ui"><b style="font-size:22px;color:#fdcc0d">La app no abrió</b><span>Puede ser la conexión. Lo que pintaste sigue guardado.</span><button onclick="location.reload()" style="padding:14px 20px;border:0;background:#fdcc0d;color:#050505;font:700 16px system-ui">Abrir otra vez</button><small id="razon"></small></div>';
+          document.getElementById('razon').textContent = razon;
+        }, 12000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

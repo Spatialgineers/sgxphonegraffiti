@@ -1,0 +1,12 @@
+# CLAUDE.md · SGX-Rffiti
+
+Lee `README.md` (qué es y dónde está cada cosa) y `AI_STUDIO.md` (cómo se publica).
+
+- Con el equipo, en español. La app es bilingüe: español primero, los textos en `src/i18n.ts`.
+- Flujo: skill `sgx-aistudio-pipeline`. Todo termina en `main`; subir no es publicar.
+- Antes de subir: `npm run archivos && npm run lint && npm test && npm run build`. `server.js` y `herramientas/archivos.txt` van en el commit; `package-lock.json` no.
+- En `dependencies` va solo lo que carga `server.ts`. Lo de la app, en `devDependencies`.
+- Cada `import()` nuevo va dentro de `insiste()`.
+- No se editan aquí: `src/consola.css` y `src/pase/pase-sgx.mjs` (copias de `sgxtype` y `summitxr`).
+- Marca: Highcoon no sale en la lista de piezas. Ningún id de modelo de IA en código, commits ni documentos.
+- Nunca se escriben datos de prueba en la base del Summit.
