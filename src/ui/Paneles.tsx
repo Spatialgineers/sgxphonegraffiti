@@ -1,6 +1,7 @@
-import { Clapperboard, Crosshair, Dices, FlipHorizontal2, Pin, PinOff, Play, RotateCcw, RotateCw, Search, Square, Upload, Vibrate, X } from 'lucide-react';
+import { Clapperboard, Crosshair, Dices, FlipHorizontal2, Pin, PinOff, Play, RotateCcw, RotateCw, Search, Sparkles, Square, Upload, Vibrate, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { useAlmacen } from '../almacen/almacen';
+import { piezaDe, useAlmacen } from '../almacen/almacen';
+import { alAzar, type Que } from '../almacen/azar';
 import { busca, fotoDe, GRUPOS, type GrupoId, type Pieza } from '../almacen/indice';
 import { alEscoger } from '../estudio/ajustes';
 import { subeModelo, useEstudio } from '../estudio/estudio';
@@ -85,7 +86,7 @@ function DelAlmacen() {
   const [tope, setTope] = useState(DE_A_CUANTAS);
   const L = useMemo(() => busca(piezas, texto, grupo), [piezas, texto, grupo]);
   const puestaId = esDelAlmacen(s.assetId) ? s.assetId.slice(2) : '';
-  const puesta = piezas.find((p) => p.id === puestaId);
+  const puesta = puestaId ? piezaDe(puestaId) : null;
   const abre = (p: Pieza) => pon(alEscoger(`a:${p.id}`));
   const capas: AssetSurfaceFinish[] = ['original', 'encalado', 'clay_primer', 'sgx_metal', 'chrome'];
 
@@ -108,6 +109,7 @@ function DelAlmacen() {
           {t.suerte}
         </button>
       </div>
+      <AlAzar />
       {puesta && (
         <div className="ahora">
           <b>{puesta.nombre}</b>
@@ -149,6 +151,38 @@ function DelAlmacen() {
         <Interruptor label={t.lineas} checked={s.assetWireframe} onChange={(assetWireframe) => pon({ assetWireframe })} />
       </div>
     </>
+  );
+}
+
+/** El generador de Brawlrikua: cada toque, una careta o un cemí que no existía. */
+function AlAzar() {
+  const t = useT();
+  const { s, pon, remoto } = useMesa();
+  const azares = useEstudio((e) => e.azares);
+  const haciendo = useEstudio((e) => e.pieza === 'cargando') && !remoto;
+  const nueva = (que: Que) => pon(alEscoger(`a:${alAzar(que)}`));
+  return (
+    <div className="grupo">
+      <Cab>{t.azar}</Cab>
+      <div className="dos">
+        {(['careta', 'cemi'] as const).map((que) => (
+          <button key={que} type="button" className="cut op" disabled={haciendo} onClick={() => nueva(que)}>
+            <Sparkles className="ico" aria-hidden="true" />
+            {que === 'careta' ? t.azarCareta : t.azarCemi}
+          </button>
+        ))}
+      </div>
+      {!remoto && azares.length > 0 && (
+        <div className="tira" role="group" aria-label={t.azares}>
+          {azares.map((id) => (
+            <button key={id} type="button" className="cut op" aria-pressed={s.assetId === `a:${id}`} disabled={haciendo} onClick={() => pon(alEscoger(`a:${id}`))}>
+              {piezaDe(id)?.nombre}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="nota">{t.azarNota}</p>
+    </div>
   );
 }
 

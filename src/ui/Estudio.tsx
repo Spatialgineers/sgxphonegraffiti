@@ -1,6 +1,7 @@
 import { Brush, Box, Camera, CircleHelp, Eye, FlipHorizontal2, Hand, Mountain, Move3d, Palette, Pin, PinOff, Redo2, RotateCcw, RotateCw, Scan, SprayCan, Trash2, Undo2, Vibrate, Volume2, VolumeX, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { abreAlmacen, useAlmacen } from '../almacen/almacen';
+import { leeAzar } from '../almacen/azar';
 import { deAhora } from '../almacen/indice';
 import { AerosolAudioEngine } from '../engine/audioEngine';
 import { GraffitiSceneEngine } from '../engine/graffitiScene';
@@ -207,7 +208,7 @@ export default function Estudio() {
             <canvas ref={visor} className="visor" data-ve={manos && manosEstado === 'listo'} width={320} height={240} aria-hidden="true" />
             {enPieza && pieza === 'cargando' && (
               <div className="cut cargando" role="status">
-                <span>{t.cargando}</span>
+                <span>{leeAzar(s.assetId.slice(2)) ? t.haciendo : t.cargando}</span>
                 <b>{nombre}</b>
                 <i className="barra" />
               </div>

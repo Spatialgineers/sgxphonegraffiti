@@ -5,7 +5,8 @@ import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { MeshBVH } from 'three-mesh-bvh';
 import type { Hit, Superficie } from '../pintura/spray';
 import type { AssetSurfaceFinish } from '../types/graffiti';
-import { modeloDe } from './indice';
+import { hazAzar, leeAzar } from './azar';
+import { CASA, modeloDe } from './indice';
 
 /** Toda pieza cabe en este cubo, sea un coquí de 4 cm o un faro. */
 const ALTO = 10.4;
@@ -35,7 +36,7 @@ function lector(): GLTFLoader {
 }
 
 export async function cargaDeAlmacen(id: string): Promise<PiezaLista> {
-  const g = await lector().loadAsync(modeloDe(id));
+  const g = leeAzar(id) ? await lector().parseAsync(await hazAzar(id, `${CASA}/moldes/`, lector()), '') : await lector().loadAsync(modeloDe(id));
   return armaPieza(g.scene, g.animations);
 }
 

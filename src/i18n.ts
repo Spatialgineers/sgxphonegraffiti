@@ -36,6 +36,7 @@ const es = {
   // pieza
   donde: 'Dónde pintas', mPieza: 'Pieza', mMuro: 'Muro', mAire: 'Aire', aireNota: 'Trazos que flotan. Pinta, gira la vista y sigue pintando por el otro lado.',
   busca: 'Busca: careta, coquí, garita…', todo: 'Todo', suerte: 'Sorpréndeme', piezas: (n: number) => (n === 1 ? '1 pieza' : `${n} piezas`), vivo: 'En vivo', copia: 'Copia guardada', nada: 'No hay nada con ese nombre. Prueba con otra palabra.', mas: 'Ver más', anos: (a: number, b: number) => (a === b ? `${a}` : `${a} a ${b}`),
+  azar: 'Nueva al azar', azarCareta: 'Careta', azarCemi: 'Cemí', azarNota: 'Las hace aquí mismo el generador de Brawlrikua. Las que te salgan se quedan a mano, con su pintura.', azares: 'Las que han salido', haciendo: 'Haciéndola ahora mismo',
   marca: 'De la casa', tuyo: 'Tu modelo', sube: 'Subir .glb o .obj', subeNota: 'Se queda en tu equipo. Un .gltf tiene que traer todo adentro.', subiendo: 'Abriendo tu modelo', subeFalla: 'Ese archivo no abrió. Prueba con un .glb.',
   muros: 'Muro', gPR: 'Puerto Rico', gCalle: 'Calle', gSGX: 'SGX',
   cargando: 'Bajando la pieza', falla: 'No pudimos traer la pieza. Revisa la conexión.', otra: 'Probar otra vez',
@@ -69,6 +70,7 @@ const en: Textos = {
   limpio: 'Piece cleared', agitada: 'Can shaken: pressure at 100%',
   donde: 'Where you paint', mPieza: 'Piece', mMuro: 'Wall', mAire: 'Air', aireNota: 'Strokes that float. Paint, turn the view and keep going from the other side.',
   busca: 'Search: mask, coquí, house…', todo: 'All', suerte: 'Surprise me', piezas: (n) => (n === 1 ? '1 piece' : `${n} pieces`), vivo: 'Live', copia: 'Saved copy', nada: 'Nothing by that name. Try another word.', mas: 'Show more', anos: (a, b) => (a === b ? `${a}` : `${a} to ${b}`),
+  azar: 'New at random', azarCareta: 'Mask', azarCemi: 'Cemí', azarNota: 'Made right here by the Brawlrikua generator. The ones you get stay at hand, with their paint.', azares: 'The ones you have made', haciendo: 'Making it right now',
   marca: 'House pieces', tuyo: 'Your model', sube: 'Upload .glb or .obj', subeNota: 'It stays on your device. A .gltf must have everything embedded.', subiendo: 'Opening your model', subeFalla: 'That file did not open. Try a .glb.',
   muros: 'Wall', gPR: 'Puerto Rico', gCalle: 'Street', gSGX: 'SGX',
   cargando: 'Getting the piece', falla: 'We could not get the piece. Check your connection.', otra: 'Try again',

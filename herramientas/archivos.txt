@@ -67,9 +67,13 @@ server.js
 server.ts
 src/App.tsx
 src/almacen/almacen.ts
+src/almacen/azar.ts
 src/almacen/carga.ts
 src/almacen/escenarios/escenario.d.mts
 src/almacen/escenarios/escenario.mjs
+src/almacen/generador/generador.d.mts
+src/almacen/generador/generador.mjs
+src/almacen/generador/obrero.mjs
 src/almacen/indice.ts
 src/almacen/obras.ts
 src/consola.css
