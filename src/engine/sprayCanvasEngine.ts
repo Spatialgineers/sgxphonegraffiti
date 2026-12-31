@@ -5,7 +5,6 @@ import {
   RecordedDab,
   SpraySettings,
   StencilType,
-  SymmetryMode,
 } from '../types/graffiti';
 import {
   computeNeonColorPalette,
