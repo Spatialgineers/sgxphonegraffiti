@@ -6,8 +6,9 @@ import type { EstadoPieza } from '../engine/taller3d';
 import { getT, nombreDe, useLang } from '../i18n';
 import { alPintar, logra } from '../pase/pase';
 import { nombreColor } from '../pintura/paletas';
+import { huecoDe } from '../pintura/plantillas';
 import {
-  CAP_LIST, DEFAULT_GESTURE_BINDINGS, DEFAULT_SPRAY_SETTINGS, esDelAlmacen, LIGHTING_LIST, STAGE_LIST, STENCIL_LIST, SYMMETRY_LIST,
+  CAP_LIST, DEFAULT_GESTURE_BINDINGS, DEFAULT_SPRAY_SETTINGS, esDelAlmacen, LIGHTING_LIST, PAINTABLE_ASSET_LIST, STAGE_LIST, STENCIL_LIST, SYMMETRY_LIST, WALL_LIST,
   type Accion, type FingerGestureSlot, type GestureAction, type GestureBindings, type InputSource, type PhoneRole, type SpraySettings, type WallPreset,
 } from '../types/graffiti';
 import { avisa } from '../ui/toast';
@@ -28,6 +29,8 @@ export interface Estudio {
   /** El dedo del último gesto, para encenderlo en el panel. */
   dedo: FingerGestureSlot | null;
   pieza: EstadoPieza;
+  /** El lugar que ya se ve; mientras baja otro, sigue el de antes. */
+  sitio: string;
   archivo: string;
   tele: SceneTelemetry;
   manos: boolean;
@@ -63,6 +66,7 @@ export const useEstudio = create<Estudio>(() => ({
   gestos: DEFAULT_GESTURE_BINDINGS,
   dedo: null,
   pieza: 'cargando',
+  sitio: '',
   archivo: '',
   tele: { x: 0, y: 0, z: 0, isSpraying: false, isReplaying: false, canPressure: 1, strokeCount: 0, recordedCount: 0, canUndo: false, canRedo: false, isSoftwareGl: false },
   manos: false,
@@ -282,3 +286,6 @@ export function alTrazo(t: { color: string; pintura: number; con: 'pointer' | 'e
   const pieza = s.canvasMode === 'asset3d' && esDelAlmacen(s.assetId) ? piezaDe(s.assetId.slice(2)) : null;
   alPintar({ cap: s.capType, pieza, con: t.con === 'pointer' ? 'mouse' : entrada(), conPlantilla: s.stencil !== 'none', colores: motor?.coloresDeLaObra().size ?? 1, pintura: t.pintura });
 }
+
+// Solo en la vista previa y en las pruebas: el motor a mano, desde la consola del navegador.
+if (import.meta.env.MODE === 'development') Object.assign(window, { sgx: { cambia, pon, hace, lee, motor: elMotor, huecoDe, STAGE_LIST, STENCIL_LIST, WALL_LIST, PAINTABLE_ASSET_LIST } });

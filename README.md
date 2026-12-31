@@ -1,6 +1,6 @@
 # SGX-Rffiti
 
-Estudio de graffiti en 3D de [Spatialgineers](https://spatialgineers.com), en Puerto Rico. Se pintan las 469 piezas del SGX Almacén (caretas de vejigante, garitas, coquíes, piraguas), un muro o el aire. Se pinta con el dedo o el mouse, con el teléfono de lata, o con las manos frente a la cámara.
+Estudio de graffiti en 3D de [Spatialgineers](https://spatialgineers.com), en Puerto Rico. Se pintan las 466 piezas del SGX Almacén (caretas de vejigante, garitas, coquíes, piraguas), un muro o el aire. Se pinta con el dedo o el mouse, con el teléfono de lata, o con las manos frente a la cámara.
 
 ```bash
 npm install
@@ -17,7 +17,8 @@ npm start        # lo que corre en producción
 - **Muro:** 17 superficies, seis de ellas de Puerto Rico (encalado, casa criolla, zinc, muralla, adoquín).
 - **Aire:** trazos que flotan.
 - **Lata:** seis válvulas, presión que baja y se recupera agitando, goteo que corre por la forma de la pieza, plantillas que se proyectan, simetría.
-- **Lugares:** El monte, Viejo San Juan, el batey, Guild Hall, galería, túnel, azotea y hangar.
+- **Lugares:** los ocho escenarios del SGX Almacén (Viejo San Juan, El Barrio, La Muralla, El Batey, La Playa, La Montaña, El Yucayeque y El Cañaveral), La Plaza y el Guild Hall.
+- **Caretas y cemíes:** los del generador oficial de Brawlrikua. Son diseños para un juego; no copian la careta de ningún artesano ni son piezas arqueológicas.
 - **Teléfono:** escanea el código y el teléfono es la lata (giroscopio o dedo) o la paleta.
 - **Manos:** hasta dos, por la cámara. El video no sale del equipo.
 - **SGX Pass:** nueve misiones, 460 XP. Sin entrar, quedan guardadas en el navegador y se cobran al entrar.
@@ -32,7 +33,9 @@ Atajos: `B` pinta, `V` mueve, `R` centra, `Z` / `⇧Z` deshace y rehace, `←` `
 | `src/engine` | La escena (`graffitiScene.ts`), lo que se pinta en 3D (`taller3d.ts`), el muro (`sprayCanvasEngine.ts`) y el sonido |
 | `src/pintura` | El spray: cada partícula es un rayo contra la malla. Trazos, historial, plantillas, material |
 | `src/almacen` | La lista en vivo del Almacén, cómo se carga una pieza y dónde se guardan las obras (IndexedDB) |
-| `src/escena` | Los ocho lugares |
+| `src/escena` | El fondo donde se para la obra (`fondo.ts`) y el batey de reserva por si no hay conexión (`lugares.ts`) |
+| `src/almacen/escenarios` | El cargador de escenarios del Almacén, ya compilado. No se edita: lo trae `herramientas/trae-escenarios.mjs` |
+| `public/lugares` | La Plaza y el Guild Hall en 360 |
 | `src/estudio` | El estado y las acciones. Consola, teclado, gestos y teléfono llaman a lo mismo |
 | `src/ui` | La consola (`Estudio.tsx`), el mando del teléfono (`Mando.tsx`) y los paneles que comparten |
 | `server.ts` | El servidor: entrega `dist/` y `/health`. `server.js` es su build y se sube |

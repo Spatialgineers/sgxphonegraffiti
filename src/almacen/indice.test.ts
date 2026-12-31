@@ -19,6 +19,16 @@ describe('Almacén', () => {
     expect(L.filter((p) => /highcoon/i.test(p.id + p.nombre))).toEqual([]);
   });
 
+  it('las caretas son solo las del generador, y los cemíes salen primero en su grupo', () => {
+    const caretas = L.filter((p) => /careta/i.test(p.id));
+    expect(caretas).toHaveLength(9);
+    expect(caretas.every((p) => p.sistema === 'caretas')).toBe(true);
+    expect(busca(L, '', 'fiesta').slice(0, 9).every((p) => p.sistema === 'caretas')).toBe(true);
+    expect(busca(L, '', 'taino').slice(0, 12).every((p) => p.sistema === 'cemies')).toBe(true);
+    expect(L.find((p) => p.id === 'pava')?.grupo).toBe('patio');
+    expect(L.filter((p) => p.sistema === 'cemies')).toHaveLength(12);
+  });
+
   it('busca como habla la gente: sin acentos, en plural y en inglés', () => {
     expect(primera('coquí')).toBe('coqui');
     expect(primera('lighthouse')).toMatch(/faro/);

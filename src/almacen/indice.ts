@@ -31,6 +31,8 @@ const SISTEMAS: Record<string, GrupoId> = {
   claudecopter: 'vuelo',
   taller: 'sgx',
 };
+/** En «poderes» hay cosas de tres raíces: las que no son taínas van a su sitio. */
+const DE_OTRO: Record<string, GrupoId> = { pava: 'patio', machete: 'patio', 'barril-bomba': 'fiesta', eslabon: 'historia', 'titulo-brawlrikua': 'sgx' };
 
 export interface Pieza {
   id: string;
@@ -58,13 +60,19 @@ export interface Ficha {
 
 /** Las que salen primero, para que la primera pantalla sepa a Puerto Rico. */
 export const PRIMERAS = [
-  'careta-vejigante', 'pava', 'coqui', 'garita', 'criolla-balcon', 'piragua-sirope', 'cuatro', 'letrero-wepa', 'careta-loiza',
-  'cemi-orejon', 'careta-gallo', 'machete', 'guiro', 'careta-coqui', 'mesa-domino', 'locomotora-vapor', 'careta-highbot', 'chancleta-goma',
-  'barril-bomba', 'ficha-domino', 'letrero-dale', 'caldero', 'flamboyan-1', 'highbot-casco', 'tiple', 'maracas', 'faro', 'patineta',
+  'careta-gallo', 'careta-iguaca', 'coqui', 'garita', 'cemi-orejon', 'pava', 'careta-reinita', 'criolla-balcon', 'piragua-sirope', 'careta-coqui',
+  'cemi-sentado', 'cuatro', 'careta-juey', 'letrero-wepa', 'machete', 'careta-banda', 'cemi-cuclillas', 'guiro', 'careta-lagartijo', 'mesa-domino',
+  'cemi-tres-puntas', 'locomotora-vapor', 'careta-highbot', 'chancleta-goma', 'cemi-dormido', 'careta-titan', 'barril-bomba', 'ficha-domino',
+  'cemi-highbot', 'letrero-dale', 'caldero', 'flamboyan-1', 'highbot-casco', 'tiple', 'maracas', 'faro', 'patineta',
 ];
 
 /** Highcoon solo sale con su introducción y sus enlaces (regla de marca), y aquí no caben. */
 const FUERA = /highcoon/i;
+
+/** Las caretas salen solo del generador de Brawlrikua (sistema «caretas»). Las sencillas de antes no se enseñan. */
+const VIEJAS = /^(careta-vejigante|careta-loiza|vara-vejigante)$/;
+/** Un enlace o un trabajo guardado con una de ésas abre la fina que le toca. */
+export const deAhora = (id: string) => (id === 'careta-loiza' ? 'careta-juey' : VIEJAS.test(id) ? 'careta-gallo' : id);
 
 export const llano = (t: string) =>
   t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -82,14 +90,14 @@ export function arma(sistemas: Record<string, Ficha[]>): Pieza[] {
     const grupo = SISTEMAS[sistema];
     if (!grupo || !Array.isArray(fichas)) continue;
     for (const f of fichas) {
-      if (!/^[a-z0-9-]{1,40}$/.test(f?.id ?? '') || typeof f.nombre !== 'string' || vistas.has(f.id) || FUERA.test(f.id)) continue;
+      if (!/^[a-z0-9-]{1,40}$/.test(f?.id ?? '') || typeof f.nombre !== 'string' || vistas.has(f.id) || FUERA.test(f.id) || VIEJAS.test(f.id)) continue;
       vistas.add(f.id);
       const nota = String(f.nota ?? '');
       L.push({
         id: f.id,
         nombre: f.nombre.slice(0, 60),
         sistema,
-        grupo,
+        grupo: (sistema === 'poderes' && DE_OTRO[f.id]) || grupo,
         epoca: Array.isArray(f.epoca) && f.epoca.length === 2 ? f.epoca : deSuNombre(f.id),
         nota: nota.length > 200 ? nota.slice(0, 199).replace(/\s+\S*$/, '') + '…' : nota,
         texto: llano([f.nombre, f.id, sistema, f.grupo, f.buscar, nota].join(' ')),

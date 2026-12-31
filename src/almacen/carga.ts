@@ -14,6 +14,8 @@ const ANCHO = 13;
 export interface PiezaLista {
   objeto: THREE.Group;
   superficie: Superficie;
+  /** Todas sus mallas en una, para la sombra. */
+  geometria: THREE.BufferGeometry;
   /** Centro y media medida, en el espacio de la tarima. */
   centro: THREE.Vector3;
   medio: THREE.Vector3;
@@ -97,6 +99,7 @@ export function armaPieza(raiz: THREE.Object3D, clips: THREE.AnimationClip[] = [
   return {
     objeto,
     superficie,
+    geometria,
     centro: caja.getCenter(new THREE.Vector3()),
     medio: caja.getSize(new THREE.Vector3()).multiplyScalar(0.5),
     ponAcabado(acabado, acento) {

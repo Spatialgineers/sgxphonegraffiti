@@ -10,3 +10,5 @@ Lee `README.md` (qué es y dónde está cada cosa) y `AI_STUDIO.md` (cómo se pu
 - No se editan aquí: `src/consola.css` y `src/pase/pase-sgx.mjs` (copias de `sgxtype` y `summitxr`).
 - Marca: Highcoon no sale en la lista de piezas. Ningún id de modelo de IA en código, commits ni documentos.
 - Nunca se escriben datos de prueba en la base del Summit.
+- Los escenarios, las caretas y los cemíes salen del SGX Almacén; La Plaza y el Guild Hall, de sus propios motores. No se inventa un mapa ni una careta: si falta algo, se hace allá y se trae.
+- `src/almacen/escenarios/escenario.mjs` tampoco se edita: lo trae `herramientas/trae-escenarios.mjs`.
