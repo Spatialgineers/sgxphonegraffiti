@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Muro } from '../almacen/obras';
 import {
   CapType,
   RecordedDab,
@@ -29,9 +30,10 @@ interface ActiveDrip {
 }
 
 interface HistorySnapshot {
+  trazos: number;
   albedo: ImageData;
   emissive: ImageData;
-  recordedCount: number;
+  dabs: RecordedDab[];
 }
 
 /**
@@ -99,6 +101,24 @@ export class SprayCanvasEngine {
     this.emissiveTexture.minFilter = THREE.LinearMipmapLinearFilter;
     this.emissiveTexture.magFilter = THREE.LinearFilter;
     this.emissiveTexture.needsUpdate = true;
+  }
+
+  /** El muro como dos imágenes, para guardarlo. */
+  public async retrata(): Promise<Muro | null> {
+    const blob = (c: HTMLCanvasElement) => new Promise<Blob | null>((si) => c.toBlob(si, 'image/webp', 0.95));
+    const [pintura, brillo] = await Promise.all([blob(this.canvas), blob(this.emissiveCanvas)]);
+    return pintura && brillo ? { pintura, brillo, trazos: this.strokeCount, dabs: this.recordedDabs } : null;
+  }
+
+  public async restaura(m: Muro): Promise<void> {
+    const [a, b] = await Promise.all([createImageBitmap(m.pintura), createImageBitmap(m.brillo)]);
+    // Si alguien ya empezó a pintar, manda lo nuevo.
+    if (this.strokeCount > 0) return;
+    this.ctx.drawImage(a, 0, 0);
+    this.ectx.drawImage(b, 0, 0);
+    this.strokeCount = m.trazos;
+    this.recordedDabs = m.dabs;
+    this.isDirty = this.isEmissiveDirty = true;
   }
 
   public getStrokeCount(): number {
@@ -198,18 +218,10 @@ export class SprayCanvasEngine {
       });
     }
 
-    const isAsset3d = settings.canvasMode === 'asset3d';
-    let prevU = this.lastUByChannel[channel] !== null ? this.lastUByChannel[channel]! : u;
-    let prevV = this.lastVByChannel[channel] !== null ? this.lastVByChannel[channel]! : v;
-    if (
-      isAsset3d &&
-      ((prevU < 0.5) !== (u < 0.5) || Math.hypot(u - prevU, v - prevV) > 0.16)
-    ) {
-      prevU = u;
-      prevV = v;
-    }
-    const symPrev = computeSymmetryPoints(prevU, prevV, settings.symmetry, isAsset3d);
-    const symCurr = computeSymmetryPoints(u, v, settings.symmetry, isAsset3d);
+    const prevU = this.lastUByChannel[channel] !== null ? this.lastUByChannel[channel]! : u;
+    const prevV = this.lastVByChannel[channel] !== null ? this.lastVByChannel[channel]! : v;
+    const symPrev = computeSymmetryPoints(prevU, prevV, settings.symmetry);
+    const symCurr = computeSymmetryPoints(u, v, settings.symmetry);
 
     // If stencil is locked on the wall/asset, always clip around its pinned anchor!
     const anchorCenter = settings.stencilLocked
@@ -217,7 +229,7 @@ export class SprayCanvasEngine {
       : this.strokeStencilAnchorU[channel] !== null && this.strokeStencilAnchorV[channel] !== null
       ? { u: this.strokeStencilAnchorU[channel]!, v: this.strokeStencilAnchorV[channel]! }
       : { u, v };
-    const symAnchors = computeSymmetryPoints(anchorCenter.u, anchorCenter.v, settings.symmetry, isAsset3d);
+    const symAnchors = computeSymmetryPoints(anchorCenter.u, anchorCenter.v, settings.symmetry);
 
     const physics = computeNozzlePhysics(settings, pressureMod, canPressure);
     const dxPrimary = (u - prevU) * this.width;
@@ -408,8 +420,8 @@ export class SprayCanvasEngine {
       );
     } else {
       const label = (settings.customTagText || 'SGX').trim().slice(0, 10).toUpperCase() || 'SGX';
-      const fontSize = Math.min(180, Math.floor((bw * 0.86) / Math.max(2.2, label.length * 0.66)));
-      bctx.font = `900 ${fontSize}px "Orbitron", "Chakra Petch", sans-serif`;
+      bctx.font = '700 100px "SGX Volt Title", Orbitron, sans-serif';
+      bctx.font = `700 ${Math.min(230, (86 * bw) / bctx.measureText(label).width)}px "SGX Volt Title", Orbitron, sans-serif`;
       bctx.textAlign = 'center';
       bctx.textBaseline = 'middle';
       bctx.fillStyle = '#FFFFFF';
@@ -645,7 +657,8 @@ export class SprayCanvasEngine {
     this.undoStack.push({
       albedo: this.ctx.getImageData(0, 0, this.width, this.height),
       emissive: this.ectx.getImageData(0, 0, this.width, this.height),
-      recordedCount: this.recordedDabs.length,
+      dabs: this.recordedDabs.slice(),
+      trazos: this.strokeCount,
     });
     if (this.undoStack.length > this.maxHistory) {
       this.undoStack.shift();
@@ -658,13 +671,14 @@ export class SprayCanvasEngine {
     this.redoStack.push({
       albedo: this.ctx.getImageData(0, 0, this.width, this.height),
       emissive: this.ectx.getImageData(0, 0, this.width, this.height),
-      recordedCount: this.recordedDabs.length,
+      dabs: this.recordedDabs.slice(),
+      trazos: this.strokeCount,
     });
     this.ctx.putImageData(prev.albedo, 0, 0);
     this.ectx.putImageData(prev.emissive, 0, 0);
-    this.recordedDabs.length = prev.recordedCount;
+    this.recordedDabs = prev.dabs;
     this.drips = [];
-    this.strokeCount = Math.max(0, this.strokeCount - 1);
+    this.strokeCount = prev.trazos;
     this.texture.needsUpdate = true;
     this.emissiveTexture.needsUpdate = true;
     return true;
@@ -676,12 +690,14 @@ export class SprayCanvasEngine {
     this.undoStack.push({
       albedo: this.ctx.getImageData(0, 0, this.width, this.height),
       emissive: this.ectx.getImageData(0, 0, this.width, this.height),
-      recordedCount: this.recordedDabs.length,
+      dabs: this.recordedDabs.slice(),
+      trazos: this.strokeCount,
     });
     this.ctx.putImageData(next.albedo, 0, 0);
     this.ectx.putImageData(next.emissive, 0, 0);
+    this.recordedDabs = next.dabs;
     this.drips = [];
-    this.strokeCount += 1;
+    this.strokeCount = next.trazos;
     this.texture.needsUpdate = true;
     this.emissiveTexture.needsUpdate = true;
     return true;
@@ -689,7 +705,7 @@ export class SprayCanvasEngine {
 
   public clear(preserveRecordings = false) {
     if (!preserveRecordings) {
-      this.pushUndoSnapshot();
+      if (this.strokeCount > 0) this.pushUndoSnapshot();
       this.redoStack = [];
       this.recordedDabs = [];
     }
@@ -701,154 +717,42 @@ export class SprayCanvasEngine {
     this.emissiveTexture.needsUpdate = true;
   }
 
-  /**
-   * Builds a curated multi-layered Spatialgineers SGX Street Mural dab sequence
-   * for 1-click showcase loading and live Timelapse Replay demonstration!
-   */
+  /** La demostración del muro: un WEPA con sombra, degradado, rayos y tubo de neón. */
   public buildSgxDemoSequence(): RecordedDab[] {
     const dabs: RecordedDab[] = [];
-    const base = {
-      size: 1.15,
-      pressure: 0.9,
-      scatter: 1.0,
-      dripIntensity: 0.9,
-      wallDistance: 18,
-      stencil: 'none' as StencilType,
-      stencilAngle: 0,
-      stencilScale: 1.0,
-      stencilLocked: false,
-      stencilAnchorU: 0.5,
-      stencilAnchorV: 0.5,
-      customTagText: 'SGX',
-      symmetry: 'off' as SymmetryMode,
+    type Ajuste = Partial<RecordedDab['settings']>;
+    const base: RecordedDab['settings'] = {
+      color: '#0B0B0D', capType: 'fat', size: 1, pressure: 1, scatter: 0.9, dripIntensity: 0, wallDistance: 18,
+      stencil: 'none', stencilAngle: 0, stencilScale: 1, stencilLocked: false, stencilAnchorU: 0.5, stencilAnchorV: 0.5, customTagText: 'WEPA', symmetry: 'off',
     };
-
-    const addStroke = (
-      pts: [number, number][],
-      overrides: Partial<RecordedDab['settings']>
-    ) => {
-      pts.forEach(([u, v], idx) => {
-        dabs.push({
-          u,
-          v,
-          newStroke: idx === 0,
-          pressureMod: 1.0,
-          settings: { ...base, ...overrides } as RecordedDab['settings'],
-        });
-      });
+    const raya = (puntos: [number, number][], a: Ajuste) =>
+      puntos.forEach(([u, v], k) => dabs.push({ u, v, newStroke: k === 0, pressureMod: 1, settings: { ...base, ...a } }));
+    /** Barre una caja de lado a lado, como se rellena una letra. */
+    const rellena = (u0: number, u1: number, v0: number, v1: number, filas: number, a: Ajuste, paso = 0.03) => {
+      const puntos: [number, number][] = [];
+      const n = Math.max(2, Math.round((u1 - u0) / paso));
+      for (let f = 0; f < filas; f++)
+        for (let k = 0; k <= n; k++) puntos.push([u0 + ((f % 2 ? n - k : k) / n) * (u1 - u0), v0 + (f / Math.max(1, filas - 1)) * (v1 - v0)]);
+      raya(puntos, a);
     };
+    const onda = (u0: number, u1: number, v: number, alto: number, vueltas: number): [number, number][] =>
+      Array.from({ length: 27 }, (_, k) => [u0 + (k / 26) * (u1 - u0), v + Math.sin((k / 26) * Math.PI * 2 * vueltas) * alto]);
 
-    // 1. Wide SGX Blue atmospheric backdrop flare
-    addStroke(
-      [
-        [0.16, 0.52],
-        [0.32, 0.58],
-        [0.5, 0.54],
-        [0.68, 0.58],
-        [0.84, 0.5],
-      ],
-      { color: '#32527B', capType: 'flare', size: 1.85, pressure: 0.65, dripIntensity: 0.2 }
-    );
-
-    // 2. Symmetrical Cyan Neon UV energy arcs
-    const arcPts: [number, number][] = [];
-    for (let i = 0; i <= 16; i++) {
-      const t = i / 16;
-      arcPts.push([0.15 + t * 0.28, 0.28 + Math.sin(t * Math.PI) * 0.42]);
-    }
-    addStroke(arcPts, {
-      color: '#00DDFF',
-      capType: 'neon_uv',
-      size: 0.85,
-      symmetry: 'mirror_x',
-      dripIntensity: 0.6,
-    });
-
-    // 3. Bold Chrome Wildstyle sweeping underline
-    addStroke(
-      [
-        [0.2, 0.26],
-        [0.38, 0.29],
-        [0.54, 0.24],
-        [0.72, 0.29],
-        [0.82, 0.25],
-      ],
-      { color: '#DCE3EC', capType: 'chrome', size: 1.15, dripIntensity: 1.1 }
-    );
-
-    // 4. Center Locked Custom Tag "SGX" Stencil sprayed in SGX Yellow
-    for (let i = 0; i < 14; i++) {
-      const t = i / 13;
-      dabs.push({
-        u: 0.36 + t * 0.28,
-        v: 0.54 + Math.sin(t * Math.PI * 2) * 0.08,
-        newStroke: i === 0,
-        pressureMod: 1.0,
-        settings: {
-          ...base,
-          color: '#FDCC0D',
-          capType: 'neon_uv',
-          size: 1.55,
-          pressure: 0.95,
-          stencil: 'custom_tag',
-          stencilScale: 1.25,
-          stencilLocked: true,
-          stencilAnchorU: 0.5,
-          stencilAnchorV: 0.54,
-          customTagText: 'SGX',
-          stencilAngle: -4,
-        },
-      });
-    }
-
-    // 5. SGX Bolt Stencils flanking both sides with Mirror Symmetry
-    for (let i = 0; i < 6; i++) {
-      dabs.push({
-        u: 0.22 + (i % 3 - 1) * 0.02,
-        v: 0.58 + (Math.floor(i / 3) - 0.5) * 0.05,
-        newStroke: i === 0,
-        pressureMod: 1.0,
-        settings: {
-          ...base,
-          color: '#FDCC0D',
-          capType: 'fat',
-          size: 1.2,
-          stencil: 'sgx_bolt',
-          symmetry: 'mirror_x',
-          stencilAngle: 8,
-        },
-      });
-    }
-
-    // 6. Street Crown above the SGX piece in Neon Orange / Copper
-    for (let i = 0; i < 6; i++) {
-      dabs.push({
-        u: 0.48 + (i / 5) * 0.04,
-        v: 0.8 + (i % 2 === 0 ? 0.01 : -0.01),
-        newStroke: i === 0,
-        pressureMod: 1.0,
-        settings: {
-          ...base,
-          color: '#FFBB00',
-          capType: 'neon_uv',
-          size: 0.95,
-          stencil: 'crown',
-          stencilAngle: -6,
-        },
-      });
-    }
-
-    // 7. Crisp Calligraphic Handstyle signature flourish
-    addStroke(
-      [
-        [0.64, 0.2],
-        [0.7, 0.25],
-        [0.75, 0.19],
-        [0.82, 0.23],
-      ],
-      { color: '#00DDFF', capType: 'calligraphy', size: 0.95, dripIntensity: 0.3 }
-    );
-
+    // Nube de fondo, y su sombra negra encima
+    rellena(0.14, 0.86, 0.3, 0.77, 7, { color: '#2C6FB7', capType: 'flare', size: 1.7, pressure: 0.8 }, 0.05);
+    rellena(0.18, 0.82, 0.33, 0.74, 15, { size: 1.7 }, 0.03);
+    // Las letras: amarillo, flamboyán abajo y un brillo blanco arriba, todo por la misma plantilla
+    const letras: Ajuste = { stencil: 'custom_tag', stencilLocked: true, stencilAnchorU: 0.5, stencilAnchorV: 0.525, size: 0.9, stencilScale: 2.25 };
+    rellena(0.16, 0.84, 0.33, 0.75, 22, { ...letras, color: '#FDCC0D' }, 0.02);
+    rellena(0.16, 0.84, 0.33, 0.45, 6, { ...letras, color: '#FF4A1C', pressure: 0.85, scatter: 1.4 }, 0.024);
+    rellena(0.16, 0.84, 0.7, 0.75, 3, { ...letras, color: '#FFF6E0', pressure: 0.5, scatter: 1.5 }, 0.024);
+    // Un rayo a cada lado
+    const rayo: Ajuste = { color: '#FDCC0D', stencil: 'sgx_bolt', stencilLocked: true, stencilAnchorU: 0.085, stencilAnchorV: 0.55, stencilAngle: 10, stencilScale: 1.5, size: 1.1, symmetry: 'mirror_x' };
+    rellena(0.03, 0.14, 0.34, 0.76, 20, rayo, 0.02);
+    // El tubo de neón, la corona y la firma
+    raya(onda(0.16, 0.84, 0.25, 0.022, 3), { color: '#00DDFF', capType: 'neon_uv', size: 0.55, dripIntensity: 0.5 });
+    rellena(0.43, 0.57, 0.78, 0.94, 12, { color: '#E1121F', stencil: 'crown', stencilLocked: true, stencilAnchorU: 0.5, stencilAnchorV: 0.86, stencilScale: 1.1, size: 0.8 }, 0.02);
+    raya(onda(0.66, 0.82, 0.14, 0.03, 2.5), { color: '#FFFFFF', capType: 'calligraphy', size: 0.7 });
     return dabs;
   }
 

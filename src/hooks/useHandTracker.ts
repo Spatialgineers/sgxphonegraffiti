@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+import type { HandLandmarker as Rastreador } from '@mediapipe/tasks-vision';
 import {
   createInitialFingerPinchState,
   detectFingerPinchGesture,
@@ -77,7 +77,7 @@ export function useHandTracker({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [handsDetectedCount, setHandsDetectedCount] = useState(0);
 
-  const landmarkerRef = useRef<HandLandmarker | null>(null);
+  const landmarkerRef = useRef<Rastreador | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
   const handTrackersRef = useRef<[PerHandInternal, PerHandInternal]>([
@@ -153,8 +153,9 @@ export function useHandTracker({
 
         // Load MediaPipe HandLandmarker with numHands: 2 for two-handed AR painting!
         if (!landmarkerRef.current) {
+          const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
           const vision = await FilesetResolver.forVisionTasks(
-            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm'
+            `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${__MEDIAPIPE_VERSION__}/wasm`
           );
           try {
             landmarkerRef.current = await HandLandmarker.createFromOptions(vision, {
@@ -199,7 +200,11 @@ export function useHandTracker({
             const canvas = overlayCanvasRef.current;
             const ctx = canvas?.getContext('2d');
             if (canvas && ctx) {
-              ctx.clearRect(0, 0, canvas.width, canvas.height);
+              ctx.save();
+              ctx.globalAlpha = 0.6;
+              ctx.scale(-1, 1);
+              ctx.drawImage(vid, -canvas.width, 0, canvas.width, canvas.height);
+              ctx.restore();
             }
 
             const detectedLandmarks = res.landmarks || [];
@@ -217,11 +222,23 @@ export function useHandTracker({
               return { pts, handedness };
             });
 
-            indexed.sort((a, b) => (a.handedness === 'Right' ? -1 : b.handedness === 'Right' ? 1 : 0));
+            // Cada mano se queda con su lata: se reparte por cercanía a donde estaba, no por cuál llegó primero.
+            const [t0, t1] = handTrackersRef.current;
+            const lejos = (m: (typeof indexed)[number], t: PerHandInternal) =>
+              t.initialized ? Math.hypot(1 - m.pts[8].x - t.nx, m.pts[8].y - t.ny) : 0.6;
+            let puestas: ((typeof indexed)[number] | undefined)[] = [];
+            if (indexed.length === 2) {
+              const [a, b] = indexed;
+              const derecho = t0.initialized || t1.initialized ? lejos(a, t0) + lejos(b, t1) <= lejos(b, t0) + lejos(a, t1) : a.handedness === 'Right';
+              puestas = derecho ? [a, b] : [b, a];
+            } else if (indexed.length === 1) {
+              const m = indexed[0];
+              puestas = t1.initialized && t1.pinchState.index && lejos(m, t1) < lejos(m, t0) ? [undefined, m] : [m];
+            }
 
             for (let slot = 0; slot < 2; slot++) {
               const tracker = handTrackersRef.current[slot];
-              const item = indexed[slot];
+              const item = puestas[slot];
               if (!item) {
                 tracker.pinchState = createInitialFingerPinchState();
                 tracker.initialized = false;
@@ -294,12 +311,12 @@ export function useHandTracker({
               if (canvas && ctx) {
                 const cw = canvas.width;
                 const ch = canvas.height;
-                const baseStroke = slot === 0 ? '#00DDFF' : '#A347FF';
-                ctx.lineWidth = 1.6;
+                const baseStroke = slot === 0 ? '#00DDFF' : '#D98A1A';
+                ctx.lineWidth = 3;
                 ctx.strokeStyle = evalRes.state.index
                   ? '#FDCC0D'
                   : activeGesture
-                  ? '#00F5A0'
+                  ? '#FFFFFF'
                   : baseStroke;
 
                 for (const [a, b] of HAND_CONNECTIONS) {
@@ -323,18 +340,8 @@ export function useHandTracker({
                     (idx === 3 && evalRes.state.ring) ||
                     (idx === 4 && evalRes.state.pinky);
                   ctx.fillStyle = isActiveTip ? '#FDCC0D' : idx === 0 ? '#FFFFFF' : baseStroke;
-                  ctx.fillRect(tx - 3, ty - 3, 6, 6);
+                  ctx.fillRect(tx - 5, ty - 5, 10, 10);
                 });
-
-                // Hand slot badge (H1 / H2)
-                const wx = (1 - wrist.x) * cw;
-                const wy = wrist.y * ch;
-                ctx.fillStyle = '#050505';
-                ctx.fillRect(wx - 11, wy - 8, 22, 14);
-                ctx.fillStyle = slot === 0 ? '#FDCC0D' : '#00DDFF';
-                ctx.font = '700 9px "Share Tech Mono", monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText(slot === 0 ? 'M1' : 'M2', wx, wy + 2);
               }
             }
 

@@ -1,33 +1,21 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
+import { guardaMuro, traeMuro } from '../almacen/obras';
+import { Lugares, PISO } from '../escena/lugares';
+import { KEY_LIGHT } from '../pintura/material';
 import {
   CAP_SPECS,
   LightingMood,
-  PAINTABLE_ASSET_LIST,
   PaintableAssetId,
   RecordedDab,
-  SGX_PALETTE,
   SpraySettings,
-  StagePreset,
   WallPreset,
 } from '../types/graffiti';
 import { SprayCanvasEngine } from './sprayCanvasEngine';
-import {
-  createSgxEnergyDomeMaterial,
-  createSgxFloorMaterial,
-  createSgxFresnelShellMaterial,
-} from './sgxFloorShader';
-import {
-  getPillarFxPair,
-  loadPaintableBuiltInAsset,
-  loadPaintableCustomAssetFromFile,
-  loadSgxBrandGlb,
-  Paintable3DAssetInstance,
-  SGX_BRAND_MODELS,
-} from './sgxPillars3d';
-import { drawSgxSealBadge, SGX_SEAL_HUD_CYAN } from './sgxSealRenderer';
-import { computeNeonColorPalette, raycastPhoneToWall, deviceEulerToQuaternion } from './sprayMath';
+import { raycastPhoneToWall, deviceEulerToQuaternion } from './sprayMath';
+import { Taller3D, type EstadoPieza, type Mira } from './taller3d';
 import {
   createWallTextureSet,
   loadExternalWallTextureSet,
@@ -54,6 +42,9 @@ export interface GraffitiSceneCallbacks {
   onTelemetry?: (t: SceneTelemetry) => void;
   onSprayAudio?: (active: boolean, settings: SpraySettings, pressureMod: number) => void;
   onReplayComplete?: () => void;
+  onPieza?: (estado: EstadoPieza) => void;
+  /** Terminó un trazo: su color, cuánta pintura cayó y con qué se pintó. */
+  onTrazo?: (t: { color: string; pintura: number; con: 'pointer' | 'externo'; dosManos: boolean }) => void;
 }
 
 // Pre-allocated scratch helpers (zero GC inside render loop)
@@ -66,12 +57,13 @@ const _euler = new THREE.Euler();
 const _mouse = new THREE.Vector2();
 const _raycaster = new THREE.Raycaster();
 const _wallPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-const _colorTmp = new THREE.Color();
+const _z = new THREE.Vector3(0, 0, 1);
+const _qr = new THREE.Quaternion();
+const _mat = new THREE.Matrix4();
 
 const WALL_W = 28;
 const WALL_H = 14;
 const PLUME_COUNT = 260;
-const MAX_SPATIAL_PARTICLES = 18000;
 
 interface PlumeParticle {
   pos: THREE.Vector3;
@@ -107,32 +99,30 @@ export class GraffitiSceneEngine {
   private neonBloomOverlayMesh: THREE.Mesh;
   private neonBloomMat: THREE.MeshBasicMaterial;
   private wallMaterial: THREE.MeshStandardMaterial;
-  private studioFloor: THREE.Mesh;
-  private shaderFloorMesh: THREE.Mesh;
-  private shaderFloorMat: THREE.ShaderMaterial;
-  private energyDomeMesh: THREE.Mesh;
-  private energyDomeMat: THREE.ShaderMaterial;
-  private fresnelShellMat: THREE.ShaderMaterial;
-  private stageGroups: Record<StagePreset, THREE.Group>;
+  private lugares = new Lugares();
+  private taller!: Taller3D;
+  private composer: EffectComposer | null = null;
+  private bloom: BloomEffect | null = null;
   private guildCoreGroup: THREE.Group | null = null;
   private guildDisposables: (() => void)[] = [];
 
   // 3D Paintable Asset Turntable Stage (6 SGX Pillars + SGX Icon + Spray Can + Custom GLB/OBJ)
-  private assetStageGroup: THREE.Group;
-  private assetTurntableGroup: THREE.Group;
-  private turntableRingMat: THREE.MeshBasicMaterial;
-  private turntableBeamMat: THREE.MeshBasicMaterial;
-  private paintableAssets: Partial<Record<PaintableAssetId, Paintable3DAssetInstance>> = {};
-  private loadingAssets = new Set<PaintableAssetId>();
-  private activeAssetId: PaintableAssetId | null = null;
-  private activeAssetHitMeshes: THREE.Mesh[] = [];
-  private isHittingAsset = false;
-  private targetHitUV = new THREE.Vector2(0.25, 0.5);
-  private targetHitNormal = new THREE.Vector3(0, 0, 1);
-  private secondaryIsHittingAsset = false;
-  private secondaryTargetHitUV = new THREE.Vector2(0.25, 0.5);
+  private readonly assetTurntableGroup = new THREE.Group();
+  /** Dónde mira cada lata en las obras 3D, en coordenadas de la vista. */
+  private ndc: [THREE.Vector2, THREE.Vector2] = [new THREE.Vector2(), new THREE.Vector2()];
+  private prof: [number, number] = [0, 0];
+  private miras: [Mira | null, Mira | null] = [null, null];
+  private pintoDosManos = false;
+  private pintoExterno = false;
+  /** La persona movió la cámara: un cambio de tamaño ya no la devuelve a su sitio. */
+  private camaraLibre = false;
+  /** Lo que tapan los paneles, en píxeles. */
+  private margen = { arriba: 0, derecha: 0, abajo: 0, izquierda: 0 };
+  private giro = 0;
+  private enCine = false;
+  private lentos = 0;
+  private guardaMuroEn = 0;
 
-  private pulseRingIdx = 0;
   private prefersReducedMotion = false;
   private wallTextures: Partial<Record<WallPreset, WallTextureSet>> = {};
   private requestedExternalWalls = new Set<WallPreset>();
@@ -189,14 +179,6 @@ export class GraffitiSceneEngine {
   private spraySpriteTex: THREE.CanvasTexture;
 
   // 3D Spatial Free-Floating Strokes
-  private spatialGroup: THREE.Group;
-  private spatialStrokes: THREE.Points[] = [];
-  private spatialRedoStrokes: THREE.Points[] = [];
-  private activeSpatialPositions: number[] = [];
-  private activeSpatialColors: number[] = [];
-  private activeSpatialPoints: THREE.Points | null = null;
-  private activeSpatialGeo: THREE.BufferGeometry | null = null;
-
   // Replay State
   private replayQueue: RecordedDab[] = [];
   private replayIndex = 0;
@@ -260,9 +242,9 @@ export class GraffitiSceneEngine {
       preserveDrawingBuffer: true,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.14;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.75));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
@@ -277,10 +259,11 @@ export class GraffitiSceneEngine {
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.55;
     pmrem.dispose();
 
     const aspect = (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight);
-    this.camera = new THREE.PerspectiveCamera(44, aspect, 0.1, 240);
+    this.camera = new THREE.PerspectiveCamera(42, aspect, 0.1, 460);
     const initialFrame = this.computeIdealCameraFraming(aspect, initialSettings.canvasMode);
     this.targetCamPos.copy(initialFrame.pos);
     this.targetControlsCenter.copy(initialFrame.target);
@@ -292,19 +275,20 @@ export class GraffitiSceneEngine {
     this.controls.dampingFactor = 0.07;
     this.controls.maxDistance = 96;
     this.controls.minDistance = 6;
-    this.controls.maxPolarAngle = Math.PI * 0.54;
-    this.controls.enabled = false;
+    this.controls.maxPolarAngle = Math.PI * 0.6;
     this.controls.update();
     this.controls.addEventListener('start', () => {
       this.isTransitioningCam = false;
+      this.camaraLibre = true;
     });
+    this.setOrbitMode(false);
 
     // Warm/Cool Architectural 3-Point Lighting + Dynamic Spray Point Light
     this.hemiLight = new THREE.HemisphereLight('#c8dcff', '#1a1510', 0.78);
     this.scene.add(this.hemiLight);
 
     this.keyLight = new THREE.DirectionalLight('#fff2dc', 2.05);
-    this.keyLight.position.set(10, 14, 18);
+    this.keyLight.position.copy(KEY_LIGHT).multiplyScalar(26);
     if (!this.isSoftwareGl) {
       this.keyLight.castShadow = true;
       this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -394,54 +378,11 @@ export class GraffitiSceneEngine {
     const frameAndLights = this.buildWallFrameAndLights();
     this.wallGroup.add(frameAndLights);
 
-    // Grounded Architectural Floor + Official SGX GLSL Energy Grid Shader Floor
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: '#0c0e13',
-      roughness: 0.78,
-      metalness: 0.28,
-    });
-    this.studioFloor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), floorMat);
-    this.studioFloor.rotation.x = -Math.PI / 2;
-    this.studioFloor.position.y = -WALL_H / 2 - 0.14;
-    this.studioFloor.receiveShadow = true;
-    this.scene.add(this.studioFloor);
-
-    this.shaderFloorMat = createSgxFloorMaterial();
-    this.shaderFloorMesh = new THREE.Mesh(new THREE.PlaneGeometry(96, 96), this.shaderFloorMat);
-    this.shaderFloorMesh.rotation.x = -Math.PI / 2;
-    this.shaderFloorMesh.position.y = -WALL_H / 2 - 0.11; // >=0.02 above floor to avoid Z-fighting
-    this.scene.add(this.shaderFloorMesh);
-
-    // Official SGX Energy Dome Shader (`DOME_ENERGY_FRAG` from `sgx-shaders`)
-    this.energyDomeMat = createSgxEnergyDomeMaterial();
-    this.energyDomeMesh = new THREE.Mesh(new THREE.SphereGeometry(56, 24, 16), this.energyDomeMat);
-    this.energyDomeMesh.renderOrder = -2;
-    this.scene.add(this.energyDomeMesh);
-
-    // Fresnel core shell material for Guild Hall SGX Icon
-    this.fresnelShellMat = createSgxFresnelShellMaterial();
-
-    // 5 Switchable 3D Studio Stage Environments (default: Official SGX Guild Hall)
-    this.stageGroups = {
-      guild_hall: this.buildGuildHallStage(),
-      gallery: this.buildGroundedSprayCrate(),
-      subway_tunnel: this.buildSubwayTunnelStage(),
-      rooftop_skyline: this.buildRooftopSkylineStage(),
-      sgx_hangar: this.buildSgxHangarStage(),
-    };
-    Object.entries(this.stageGroups).forEach(([key, grp]) => {
-      grp.visible = key === initialSettings.stagePreset;
-      this.scene.add(grp);
-    });
+    this.scene.add(this.lugares.grupo);
 
     // Center-Stage 3D Asset Turntable Rig for direct 3D Sculpture / Pillar / GLB / OBJ Spray Painting
-    const turntableBuild = this.buildAssetTurntableRig();
-    this.assetStageGroup = turntableBuild.stageGroup;
-    this.assetTurntableGroup = turntableBuild.turntableGroup;
-    this.turntableRingMat = turntableBuild.ringMat;
-    this.turntableBeamMat = turntableBuild.beamMat;
-    this.assetStageGroup.visible = initialSettings.canvasMode === 'asset3d';
-    this.scene.add(this.assetStageGroup);
+    this.assetTurntableGroup.position.y = PISO;
+    this.scene.add(this.assetTurntableGroup);
 
     // Primary Composite 8-Part 3D Spray Can
     const canBuild = this.buildCompositeSprayCan();
@@ -538,9 +479,27 @@ export class GraffitiSceneEngine {
     this.plumePoints.frustumCulled = false;
     this.scene.add(this.plumePoints);
 
-    // 3D Spatial Free-Floating Strokes Group
-    this.spatialGroup = new THREE.Group();
-    this.scene.add(this.spatialGroup);
+    // Todo lo que se pinta en 3D: la pieza en su tarima y los trazos en el aire
+    this.taller = new Taller3D(this.camera, this.controls.target, {
+      pieza: (e) => {
+        this.callbacks.onPieza?.(e);
+        if (e === 'lista') this.emitTelemetry(true);
+      },
+      encuadra: () => {
+        this.camaraLibre = false;
+        this.syncCameraToViewport(false);
+        this.triggerFloorPulse('#00DDFF');
+      },
+      trazo: (color, pintura) => this.avisaTrazo(color, pintura),
+    });
+    this.assetTurntableGroup.add(this.taller.tarima);
+    this.scene.add(this.taller.aire.grupo);
+    this.armaComposer();
+    void traeMuro().then(async (m) => {
+      if (!m || this.disposed) return;
+      await this.sprayEngine.restaura(m);
+      this.emitTelemetry(true);
+    });
 
     this.applySettings(initialSettings);
     this.bindEvents();
@@ -550,6 +509,27 @@ export class GraffitiSceneEngine {
     }
 
     this.tick();
+  }
+
+  /** Brillo, viñeta y tono en una sola pasada. En AR se dibuja directo: la cámara va por detrás del canvas. */
+  private armaComposer() {
+    this.bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.05, luminanceSmoothing: 0.25, intensity: 0.8, radius: 0.7 });
+    this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: this.isSoftwareGl ? 0 : 4 });
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new EffectPass(this.camera, this.bloom, new VignetteEffect({ offset: 0.22, darkness: 0.62 }), new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL })));
+  }
+
+  private dibuja() {
+    if (this.composer && this.settings.wallPreset !== 'ar_live') this.composer.render();
+    else {
+      // El compositor apaga el borrado automático del renderer: aquí hay que pedirlo.
+      this.renderer.clear();
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  private avisaTrazo(color: string, pintura: number) {
+    this.callbacks.onTrazo?.({ color, pintura, con: this.pintoExterno ? 'externo' : 'pointer', dosManos: this.pintoDosManos });
   }
 
   private buildWallFrameAndLights(): THREE.Group {
@@ -627,438 +607,24 @@ export class GraffitiSceneEngine {
   /**
    * Grounded Studio Prop: Industrial Metal Crate holding 6 SGX Pillar Aerosol Cans + Contact Shadow
    */
-  private buildGroundedSprayCrate(): THREE.Group {
-    const group = new THREE.Group();
-    const floorY = -WALL_H / 2 - 0.14;
-
-    const crateMat = new THREE.MeshStandardMaterial({
-      color: '#1b1f27',
-      roughness: 0.65,
-      metalness: 0.55,
-    });
-    const trimMat = new THREE.MeshStandardMaterial({
-      color: '#32527B',
-      roughness: 0.45,
-      metalness: 0.7,
-    });
-    const chromeMat = new THREE.MeshStandardMaterial({
-      color: '#cfd6e0',
-      roughness: 0.18,
-      metalness: 0.92,
-    });
-
-    const crateW = 2.6;
-    const crateH = 0.85;
-    const crateD = 1.6;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(crateW, crateH, crateD), crateMat);
-    base.position.y = crateH / 2;
-    group.add(base);
-
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(crateW + 0.08, 0.1, crateD + 0.08), trimMat);
-    rim.position.y = crateH + 0.02;
-    group.add(rim);
-
-    // 6 SGX Pillar Spray Cans standing inside the crate
-    SGX_PALETTE.forEach((sw, idx) => {
-      const col = idx % 3;
-      const row = Math.floor(idx / 3);
-      const can = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.24, 0.24, 1.15, 16),
-        new THREE.MeshStandardMaterial({ color: sw.hex, roughness: 0.35, metalness: 0.2 })
-      );
-      body.position.y = 0.575;
-      can.add(body);
-
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.16, 16), chromeMat);
-      cap.position.y = 1.22;
-      can.add(cap);
-
-      can.position.set((col - 1) * 0.72, 0.15, (row - 0.5) * 0.62);
-      group.add(can);
-    });
-
-    // Soft radial contact shadow beneath the crate
-    const shadowMat = new THREE.MeshBasicMaterial({
-      color: '#000000',
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false,
-    });
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(2.1, 24), shadowMat);
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.02;
-    group.add(shadow);
-
-    group.position.set(WALL_W / 2 - 2.4, floorY, 2.3);
-    group.rotation.y = -0.34;
-    return group;
-  }
-
-  /**
-   * Stage 2: Subway Tunnel — vaulted ribbed concrete arches, yellow/black caution curb & fluorescent ceiling tubes
-   */
-  private buildSubwayTunnelStage(): THREE.Group {
-    const group = new THREE.Group();
-    const floorY = -WALL_H / 2 - 0.14;
-
-    const concreteMat = new THREE.MeshStandardMaterial({
-      color: '#1b2028',
-      roughness: 0.85,
-      metalness: 0.18,
-    });
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: '#2c3440',
-      roughness: 0.42,
-      metalness: 0.82,
-    });
-    const hazardYellow = new THREE.MeshStandardMaterial({
-      color: '#FDCC0D',
-      roughness: 0.45,
-      metalness: 0.12,
-    });
-    const tubeMat = new THREE.MeshBasicMaterial({ color: '#cceeff' });
-
-    // Flanking industrial steel tunnel columns right next to the wall edges
-    [-14.6, 14.6].forEach((x) => {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.95, WALL_H + 3.2, 1.8), steelMat);
-      col.position.set(x, 0.8, 1.4);
-      group.add(col);
-    });
-
-    // Overhead concrete tunnel ribs & cold-white subway fluorescent bars clearly visible above the wall
-    [1.8, 7.2].forEach((z) => {
-      const topRib = new THREE.Mesh(new THREE.BoxGeometry(31.5, 0.75, 1.0), concreteMat);
-      topRib.position.set(0, WALL_H / 2 + 1.85, z);
-      group.add(topRib);
-
-      const tube = new THREE.Mesh(new THREE.BoxGeometry(16, 0.18, 0.28), tubeMat);
-      tube.position.set(0, WALL_H / 2 + 1.38, z);
-      group.add(tube);
-    });
-
-    // Platform hazard safety curb across the front floor
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(32, 0.18, 1.3), concreteMat);
-    curb.position.set(0, floorY + 0.09, 2.2);
-    group.add(curb);
-
-    for (let i = -7; i <= 7; i++) {
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.2, 0.55), hazardYellow);
-      stripe.position.set(i * 2.0, floorY + 0.11, 2.5);
-      group.add(stripe);
-    }
-
-    return group;
-  }
-
-  /**
-   * Stage 3: Rooftop Skyline — silhouetted architectural city towers with glowing cyan/amber windows + roof parapet
-   */
-  private buildRooftopSkylineStage(): THREE.Group {
-    const group = new THREE.Group();
-    const floorY = -WALL_H / 2 - 0.14;
-
-    const towerMat = new THREE.MeshStandardMaterial({
-      color: '#0c1220',
-      roughness: 0.68,
-      metalness: 0.35,
-    });
-    const parapetMat = new THREE.MeshStandardMaterial({
-      color: '#20242e',
-      roughness: 0.85,
-      metalness: 0.15,
-    });
-    const cyanWinMat = new THREE.MeshBasicMaterial({ color: '#00DDFF' });
-    const goldWinMat = new THREE.MeshBasicMaterial({ color: '#FDCC0D' });
-
-    // Distant skyline towers flanking and rising prominently above the graffiti wall
-    const towers: [number, number, number, number, number][] = [
-      [-18.5, 22, -7.5, 4.4, 3.6],
-      [-13.0, 20.5, -9.5, 4.2, 3.6],
-      [-6.5, 22.5, -10.5, 4.5, 4.0],
-      [0.5, 24.0, -11.5, 4.8, 4.2],
-      [7.2, 21.2, -10.0, 4.4, 3.8],
-      [13.8, 23.0, -8.8, 4.6, 3.8],
-      [19.2, 21.0, -7.2, 4.4, 3.6],
-    ];
-
-    towers.forEach(([tx, th, tz, tw, td], idx) => {
-      const bldg = new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), towerMat);
-      bldg.position.set(tx, floorY + th / 2, tz);
-      group.add(bldg);
-
-      const winMat = idx % 2 === 0 ? cyanWinMat : goldWinMat;
-      const crown = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.82, 0.24, 0.2), winMat);
-      crown.position.set(tx, floorY + th - 0.5, tz + td / 2 + 0.08);
-      group.add(crown);
-
-      for (let w = 0; w < 3; w++) {
-        const band = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.62, 0.22, 0.12), winMat);
-        band.position.set(tx, floorY + th - 1.8 - w * 1.4, tz + td / 2 + 0.08);
-        group.add(band);
-      }
-    });
-
-    // Side rooftop concrete parapets + industrial AC unit prop on left floor
-    [-15.1, 15.1].forEach((px) => {
-      const parapet = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.0, 8), parapetMat);
-      parapet.position.set(px, floorY + 1.0, 3.2);
-      group.add(parapet);
-    });
-
-    const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.8, 2.0), parapetMat);
-    hvac.position.set(-WALL_W / 2 + 2.4, floorY + 0.9, 2.3);
-    group.add(hvac);
-
-    return group;
-  }
-
-  /**
-   * Stage 4: SGX Summit Hangar — monumental angled titanium SGX pylons with glowing #00DDFF & #FDCC0D strips
-   */
-  private buildSgxHangarStage(): THREE.Group {
-    const group = new THREE.Group();
-    const floorY = -WALL_H / 2 - 0.14;
-
-    const titaniumMat = new THREE.MeshStandardMaterial({
-      color: '#1b2230',
-      roughness: 0.35,
-      metalness: 0.86,
-    });
-    const blueAlloyMat = new THREE.MeshStandardMaterial({
-      color: '#32527B',
-      roughness: 0.4,
-      metalness: 0.72,
-    });
-    const cyanGlow = new THREE.MeshBasicMaterial({ color: '#00DDFF' });
-    const yellowGlow = new THREE.MeshBasicMaterial({ color: '#FDCC0D' });
-
-    // Flanking monumental angled pylons visibly framing left & right of the wall
-    [-1, 1].forEach((side) => {
-      const pylon = new THREE.Group();
-      const mainCol = new THREE.Mesh(new THREE.BoxGeometry(1.3, WALL_H + 2.6, 2.0), titaniumMat);
-      mainCol.rotation.z = side * 0.08;
-      pylon.add(mainCol);
-
-      const stripCyan = new THREE.Mesh(new THREE.BoxGeometry(0.22, WALL_H + 1.6, 0.28), cyanGlow);
-      stripCyan.position.set(-side * 0.68, 0, 0.95);
-      stripCyan.rotation.z = side * 0.08;
-      pylon.add(stripCyan);
-
-      const trimBar = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.45, 2.4), blueAlloyMat);
-      trimBar.position.set(0, -WALL_H / 2 - 0.9, 0);
-      pylon.add(trimBar);
-
-      pylon.position.set(side * (WALL_W / 2 + 1.25), 0.5, 0.85);
-      group.add(pylon);
-
-      // Glowing yellow runway strips leading into the wall on the floor
-      const runway = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 10), yellowGlow);
-      runway.position.set(side * (WALL_W / 2 - 2.6), floorY + 0.06, 5.2);
-      group.add(runway);
-    });
-
-    // Overhead SGX gantry truss clearly visible above wall top
-    const gantry = new THREE.Mesh(new THREE.BoxGeometry(WALL_W + 4.4, 0.65, 1.5), titaniumMat);
-    gantry.position.set(0, WALL_H / 2 + 1.6, 1.1);
-    group.add(gantry);
-
-    const gantryLight = new THREE.Mesh(new THREE.BoxGeometry(WALL_W * 0.84, 0.16, 0.25), cyanGlow);
-    gantryLight.position.set(0, WALL_H / 2 + 1.22, 1.6);
-    group.add(gantryLight);
-
-    return group;
-  }
-
-  /**
-   * Stage 5 (Signature): Official Spatialgineers SGX Guild Hall
-   * - 6 Official Draco GLB Pillar Sculptures with Guild Hall metallic edge-lit finish (`sgx-pilares`)
-   * - Overhead Official SGX Icon 3D GLB enclosed in Fresnel holographic plasma shell (`sgx-shaders`)
-   * - Patrolling Official Apex Drone 3D GLB + hexagonal pedestal stanchions flanking the mural wall
-   */
-  private buildGuildHallStage(): THREE.Group {
-    const group = new THREE.Group();
-    const floorY = -WALL_H / 2 - 0.14;
-
-    // Overhead Central SGX Core Rig: Official SGX Icon 3D GLB inside Fresnel Energy Shell
-    const coreGroup = new THREE.Group();
-    coreGroup.position.set(0, WALL_H / 2 + 1.55, 1.15);
-    const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(1.12, 2), this.fresnelShellMat);
-    coreGroup.add(shell);
-    group.add(coreGroup);
-    this.guildCoreGroup = coreGroup;
-
-    void loadSgxBrandGlb(SGX_BRAND_MODELS.icon, '#FDCC0D', 1.48, 0.38)
-      .then((loaded) => {
-        if (this.disposed) {
-          loaded.dispose();
-          return;
-        }
-        coreGroup.add(loaded.object);
-        this.guildDisposables.push(loaded.dispose);
-      })
-      .catch(() => undefined);
-
-    // Grounded floor energy conduit rails framing the Guild Hall entrance
-    const yellowGlow = new THREE.MeshBasicMaterial({ color: '#FDCC0D' });
-    const cyanGlow = new THREE.MeshBasicMaterial({ color: '#00DDFF' });
-    [-1, 1].forEach((side) => {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 9.5), side < 0 ? cyanGlow : yellowGlow);
-      rail.position.set(side * (WALL_W / 2 - 1.5), floorY + 0.05, 5.1);
-      group.add(rail);
-    });
-
-    return group;
-  }
-
-  /**
-   * Builds the Center-Stage 3D Turntable Pedestal for painting 3D Pillars & any 3D Asset (`canvasMode === 'asset3d'`).
-   */
-  private buildAssetTurntableRig(): {
-    stageGroup: THREE.Group;
-    turntableGroup: THREE.Group;
-    ringMat: THREE.MeshBasicMaterial;
-    beamMat: THREE.MeshBasicMaterial;
-  } {
-    const stageGroup = new THREE.Group();
-    const floorY = -WALL_H / 2 - 0.14;
-
-    const gunmetalMat = new THREE.MeshStandardMaterial({
-      color: '#121822',
-      roughness: 0.32,
-      metalness: 0.88,
-    });
-    const darkPlinthMat = new THREE.MeshStandardMaterial({
-      color: '#0c1017',
-      roughness: 0.48,
-      metalness: 0.72,
-    });
-
-    // Tiered Hexagonal Studio Turntable Plinth at center stage
-    const lowerPlinth = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 6.5, 0.55, 6), darkPlinthMat);
-    lowerPlinth.position.set(0, floorY + 0.28, 0);
-    lowerPlinth.receiveShadow = true;
-    stageGroup.add(lowerPlinth);
-
-    const upperPlinth = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 5.0, 0.5, 36), gunmetalMat);
-    upperPlinth.position.set(0, floorY + 0.8, 0);
-    upperPlinth.receiveShadow = true;
-    stageGroup.add(upperPlinth);
-
-    const ringMat = new THREE.MeshBasicMaterial({ color: '#FDCC0D' });
-    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(4.55, 0.065, 10, 48), ringMat);
-    outerRing.rotation.x = Math.PI / 2;
-    outerRing.position.set(0, floorY + 1.06, 0);
-    stageGroup.add(outerRing);
-
-    const innerCyanRing = new THREE.Mesh(
-      new THREE.TorusGeometry(3.4, 0.04, 8, 6),
-      new THREE.MeshBasicMaterial({ color: '#00DDFF' })
-    );
-    innerCyanRing.rotation.x = Math.PI / 2;
-    innerCyanRing.position.set(0, floorY + 1.07, 0);
-    stageGroup.add(innerCyanRing);
-
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: '#FDCC0D',
-      transparent: true,
-      opacity: 0.07,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const holoColumn = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 4.4, 2.2, 6, 1, true), beamMat);
-    holoColumn.position.set(0, floorY + 2.1, 0);
-    stageGroup.add(holoColumn);
-
-    const turntableGroup = new THREE.Group();
-    turntableGroup.position.set(0, -0.35, 0);
-    stageGroup.add(turntableGroup);
-
-    return { stageGroup, turntableGroup, ringMat, beamMat };
-  }
-
-  private ensurePaintableAssetLoaded(assetId: PaintableAssetId) {
-    const spec = PAINTABLE_ASSET_LIST.find((a) => a.id === assetId);
-    const accentHex = spec?.accentHex ?? this.settings.color;
-    this.turntableRingMat.color.set(accentHex);
-    this.turntableBeamMat.color.set(accentHex);
-
-    const existing = this.paintableAssets[assetId];
-    if (existing) {
-      existing.setFinish(this.settings.assetFinish, accentHex);
-      existing.setWireframe(this.settings.assetWireframe);
-      if (this.activeAssetId !== assetId) {
-        this.attachPaintableAssetToTurntable(assetId, existing);
-      }
-      return;
-    }
-
-    if (assetId === 'custom_model') {
-      // If user hasn't uploaded a custom model yet, fall back to stage pillar until upload completes
-      if (!this.paintableAssets.custom_model) {
-        this.ensurePaintableAssetLoaded('stage');
-      }
-      return;
-    }
-
-    if (this.loadingAssets.has(assetId)) return;
-    this.loadingAssets.add(assetId);
-
-    void loadPaintableBuiltInAsset(
-      assetId,
-      this.paintOverlayMat,
-      this.settings.assetFinish,
-      this.settings.assetWireframe,
-      this.neonBloomMat
-    )
-      .then((instance) => {
-        this.loadingAssets.delete(assetId);
-        if (this.disposed) {
-          instance.dispose();
-          return;
-        }
-        this.paintableAssets[assetId] = instance;
-        if (this.settings.assetId === assetId || this.activeAssetId === null) {
-          this.attachPaintableAssetToTurntable(assetId, instance);
-        }
-      })
-      .catch(() => {
-        this.loadingAssets.delete(assetId);
-      });
-  }
-
-  private attachPaintableAssetToTurntable(assetId: PaintableAssetId, instance: Paintable3DAssetInstance) {
-    this.assetTurntableGroup.clear();
-    this.assetTurntableGroup.add(instance.object);
-    this.activeAssetId = assetId;
-    this.activeAssetHitMeshes = instance.hitMeshes;
-    this.assetTurntableGroup.updateMatrixWorld(true);
-  }
-
-  /**
-   * Public method allowing the user to upload any `.glb`, `.gltf`, or `.obj` 3D file from disk
-   * and immediately spray-paint on its 3D surface on the studio turntable!
-   */
+  /** Abre un `.glb`, `.gltf` u `.obj` del equipo de la persona y lo pone en la tarima. */
   public async loadCustomAssetFile(file: File): Promise<string> {
-    const instance = await loadPaintableCustomAssetFromFile(
-      file,
-      this.paintOverlayMat,
-      this.settings.color,
-      this.settings.assetFinish,
-      this.settings.assetWireframe,
-      this.neonBloomMat
-    );
-    if (this.disposed) {
-      instance.dispose();
-      return file.name;
-    }
-    if (this.paintableAssets.custom_model) {
-      this.paintableAssets.custom_model.dispose();
-    }
-    this.paintableAssets.custom_model = instance;
-    this.attachPaintableAssetToTurntable('custom_model', instance);
-    this.triggerFloorPulse('#00DDFF');
+    await this.taller.traeArchivo(file);
     return file.name;
+  }
+
+  /** Los colores que ya lleva la obra 3D que se está viendo. */
+  public coloresDeLaObra(): Set<string> {
+    return new Set(this.taller.obra.lista.map((t) => t.color.toLowerCase()));
+  }
+
+  /** Un archivo no abrió: vuelve la pieza que estaba. */
+  public vuelveA(id: PaintableAssetId) {
+    this.taller.vuelveA(id);
+  }
+
+  public reintentaPieza() {
+    this.taller.reintenta();
   }
 
   private buildCompositeSprayCan() {
@@ -1247,13 +813,6 @@ export class GraffitiSceneEngine {
       this.overheadLedMat.color.set('#5a3dff');
       this.paintOverlayMat.emissiveIntensity = 2.65;
       this.neonBloomMat.color.setScalar(2.15);
-      this.shaderFloorMat.uniforms.uNightFactor.value = 1.0;
-      if (!isAR) {
-        const bg = '#04050a';
-        this.scene.background = new THREE.Color(bg);
-        this.scene.fog = new THREE.FogExp2(bg, 0.018);
-        this.renderer.setClearColor(bg, 1);
-      }
     } else if (mood === 'summit') {
       this.hemiLight.intensity = isNeonCap ? 0.44 : 0.55;
       this.hemiLight.color.set('#9ec5ff');
@@ -1265,13 +824,6 @@ export class GraffitiSceneEngine {
       this.overheadLedMat.color.set(isNeonCap ? '#00DDFF' : '#FDCC0D');
       this.paintOverlayMat.emissiveIntensity = 1.95;
       this.neonBloomMat.color.setScalar(1.65);
-      this.shaderFloorMat.uniforms.uNightFactor.value = isNeonCap ? 0.65 : 0.45;
-      if (!isAR) {
-        const bg = '#05080f';
-        this.scene.background = new THREE.Color(bg);
-        this.scene.fog = new THREE.FogExp2(bg, 0.015);
-        this.renderer.setClearColor(bg, 1);
-      }
     } else {
       // Gallery daylight (subtly dims floodlights when NEÓN UV cap is active so the neon bloom pops immediately!)
       this.hemiLight.intensity = isNeonCap ? 0.56 : 0.78;
@@ -1284,21 +836,13 @@ export class GraffitiSceneEngine {
       this.overheadLedMat.color.set(isNeonCap ? '#00DDFF' : '#fff4dc');
       this.paintOverlayMat.emissiveIntensity = isNeonCap ? 1.95 : 1.55;
       this.neonBloomMat.color.setScalar(isNeonCap ? 1.72 : 1.42);
-      this.shaderFloorMat.uniforms.uNightFactor.value = isNeonCap ? 0.42 : 0.0;
-      if (!isAR) {
-        const isDarkStage =
-          this.settings.stagePreset === 'guild_hall' ||
-          this.settings.stagePreset === 'rooftop_skyline' ||
-          this.settings.stagePreset === 'sgx_hangar' ||
-          this.settings.wallPreset === 'sgx_circuit' ||
-          this.settings.wallPreset === 'sgx_holodeck' ||
-          this.settings.wallPreset === 'sgx_energy_net';
-        const bg = isDarkStage ? '#05080f' : '#090b0f';
-        this.scene.background = new THREE.Color(bg);
-        this.scene.fog = new THREE.FogExp2(bg, 0.014);
-        this.renderer.setClearColor(bg, 1);
-      }
     }
+    this.taller.material.uniforms.uLuz.value = mood === 'night_neon' ? 0.42 : mood === 'summit' ? 0.92 : 1.08;
+    if (isAR) return;
+    const bruma = new THREE.Color(this.lugares.bruma);
+    this.scene.background = bruma;
+    this.scene.fog = new THREE.FogExp2(bruma.getHex(), 0.011);
+    this.renderer.setClearColor(bruma, 1);
   }
 
   // ==========================================
@@ -1306,15 +850,8 @@ export class GraffitiSceneEngine {
   // ==========================================
 
   public getCurrentWallUV(): { u: number; v: number } {
-    if (this.settings.canvasMode === 'asset3d') {
-      if (this.isHittingAsset) {
-        return {
-          u: THREE.MathUtils.clamp(this.targetHitUV.x, 0.03, 0.97),
-          v: THREE.MathUtils.clamp(this.targetHitUV.y, 0.05, 0.95),
-        };
-      }
-      return this.getDefaultStencilCenterUV();
-    }
+    this.taller.prefiereCentro(false);
+    if (this.taller.en3D) return { u: 0.5, v: 0.5 };
     return {
       u: THREE.MathUtils.clamp((this.smoothHitPos.x + WALL_W / 2) / WALL_W, 0.05, 0.95),
       v: THREE.MathUtils.clamp((this.smoothHitPos.y + WALL_H / 2) / WALL_H, 0.05, 0.95),
@@ -1322,10 +859,7 @@ export class GraffitiSceneEngine {
   }
 
   public getDefaultStencilCenterUV(): { u: number; v: number } {
-    if (this.settings.canvasMode === 'asset3d') {
-      const isFront = Math.cos(THREE.MathUtils.degToRad(this.settings.assetRotationY)) >= 0;
-      return { u: isFront ? 0.25 : 0.75, v: 0.5 };
-    }
+    this.taller.prefiereCentro(true);
     return { u: 0.5, v: 0.5 };
   }
 
@@ -1355,21 +889,13 @@ export class GraffitiSceneEngine {
     this.sprayPointLight.color.set(next.color);
 
     // Sync SGX Energy Dome & Fresnel Core Shell to active pillar color
-    const [fxA, fxB] = getPillarFxPair(next.color);
-    this.energyDomeMat.uniforms.uColorA.value.set(fxA);
-    this.energyDomeMat.uniforms.uColorB.value.set(fxB);
-    this.fresnelShellMat.uniforms.uColorA.value.set(fxA);
-    this.fresnelShellMat.uniforms.uColorB.value.set(fxB);
-    this.shaderFloorMat.uniforms.uAccentColor.value.set(fxA);
-
-    // Sync 3D Paintable Asset Turntable state
+    // La tarima y su pieza
     const isAsset3d = next.canvasMode === 'asset3d';
-    this.assetStageGroup.visible = isAsset3d;
-    if (isAsset3d) {
-      this.ensurePaintableAssetLoaded(next.assetId);
-      if (!next.assetAutoRotate) {
-        this.assetTurntableGroup.rotation.y = THREE.MathUtils.degToRad(next.assetRotationY);
-      }
+    this.taller.aplica(next);
+    if (isAsset3d && !next.assetAutoRotate) {
+      // Por el camino más corto
+      const falta = THREE.MathUtils.degToRad(next.assetRotationY) - this.assetTurntableGroup.rotation.y;
+      this.giro = Math.atan2(Math.sin(falta), Math.cos(falta));
     }
 
     // Update Wall/Asset-Projected Stencil Ghost Preview (shows locked yellow frame when pinned!)
@@ -1384,50 +910,23 @@ export class GraffitiSceneEngine {
       );
       this.stencilPreviewTex.needsUpdate = true;
     }
-    this.stencilPreviewMesh.visible =
-      next.stencil !== 'none' && (next.canvasMode === 'wall' || next.canvasMode === 'asset3d');
-    const previewScale = (next.stencilScale || 1.0) * (0.65 + next.size * 0.45) * (isAsset3d ? 0.72 : 1.0);
-    this.stencilPreviewMesh.scale.setScalar(previewScale);
-    this.stencilPreviewMesh.rotation.z = -(next.stencilAngle * Math.PI) / 180;
-    if (next.stencilLocked) {
-      if (isAsset3d) {
-        const localU = next.stencilAnchorU < 0.5 ? next.stencilAnchorU - 0.25 : 0.75 - next.stencilAnchorU;
-        this.stencilPreviewMesh.position.set(
-          (localU / 0.42) * 8.2,
-          (next.stencilAnchorV - 0.5) * 8.2 - 0.35,
-          1.45
-        );
-      } else {
-        this.stencilPreviewMesh.position.set(
-          (next.stencilAnchorU - 0.5) * WALL_W,
-          (next.stencilAnchorV - 0.5) * WALL_H,
-          0.06
-        );
+    this.stencilPreviewMesh.visible = next.stencil !== 'none';
+    if (!this.taller.en3D) {
+      this.stencilPreviewMesh.scale.setScalar((next.stencilScale || 1.0) * (0.65 + next.size * 0.45));
+      this.stencilPreviewMesh.rotation.set(0, 0, -(next.stencilAngle * Math.PI) / 180);
+      if (next.stencilLocked) {
+        this.stencilPreviewMesh.position.set((next.stencilAnchorU - 0.5) * WALL_W, (next.stencilAnchorV - 0.5) * WALL_H, 0.06);
       }
     }
 
     const isAR = next.wallPreset === 'ar_live';
-    this.energyDomeMesh.visible = !isAR;
-    this.energyDomeMat.uniforms.uIntensity.value =
-      next.stagePreset === 'guild_hall'
-        ? next.lightingMood === 'night_neon'
-          ? 0.65
-          : 0.46
-        : next.lightingMood === 'night_neon'
-        ? 0.42
-        : 0.24;
-
-    if (stageChanged || wallChanged || modeChanged || isAR) {
-      Object.entries(this.stageGroups).forEach(([key, grp]) => {
-        grp.visible = !isAR && key === next.stagePreset;
-      });
-    }
-
-    this.wallGroup.visible = !isAR && !isAsset3d;
-    this.paintOverlayMesh.visible = !isAsset3d;
-    this.neonBloomOverlayMesh.visible = !isAsset3d;
-    this.studioFloor.visible = !isAR;
-    this.shaderFloorMesh.visible = !isAR;
+    this.lugares.pon(next.stagePreset);
+    this.lugares.grupo.visible = !isAR;
+    if (this.bloom) this.bloom.intensity = next.lightingMood === 'night_neon' ? 1.5 : next.lightingMood === 'summit' ? 0.85 : 0.5;
+    const enMuro = next.canvasMode === 'wall';
+    this.wallGroup.visible = !isAR && enMuro;
+    this.paintOverlayMesh.visible = enMuro;
+    this.neonBloomOverlayMesh.visible = enMuro;
 
     if (wallChanged || modeChanged || isAR) {
       if (isAR) {
@@ -1444,41 +943,47 @@ export class GraffitiSceneEngine {
       this.applyLightingMood(next.lightingMood, isAR);
     }
 
-    if (modeChanged && !this.orbitMode) {
+    if (modeChanged) {
+      this.camaraLibre = false;
+      this.miras = [null, null];
       this.syncCameraToViewport(false);
     }
   }
 
-  private computeIdealCameraFraming(
-    aspect: number,
-    canvasMode: SpraySettings['canvasMode']
-  ): { pos: THREE.Vector3; target: THREE.Vector3 } {
-    const safeAspect = Math.max(0.38, aspect || 1.6);
-    const tanHalfV = Math.tan(THREE.MathUtils.degToRad((this.camera?.fov ?? 44) * 0.5));
-    const isPortrait = safeAspect < 0.9;
+  /** Encuadra el muro, la pieza o el aire en lo que dejan libre los paneles. */
+  private computeIdealCameraFraming(aspect: number, canvasMode: SpraySettings['canvasMode']): { pos: THREE.Vector3; target: THREE.Vector3 } {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = Math.max(1, this.container.clientHeight || window.innerHeight);
+    const m = this.margen;
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+    const tanV = tan * Math.max(0.25, (h - m.arriba - m.abajo) / h);
+    const tanH = tan * aspect * Math.max(0.25, (w - m.izquierda - m.derecha) / w);
 
     if (canvasMode === 'asset3d') {
-      const zV = isPortrait ? 22.0 : 20.5;
-      const zH = 7.2 / (tanHalfV * safeAspect);
-      const z = THREE.MathUtils.clamp(Math.max(zV, zH), 19.0, 44.0);
-      const y = isPortrait ? 0.3 : 0.45;
-      const targetY = isPortrait ? -1.1 : -0.35;
-      return {
-        pos: new THREE.Vector3(0, y, z),
-        target: new THREE.Vector3(0, targetY, 0),
-      };
+      const b = this.taller?.bulto;
+      const { x, y, z } = b?.medio ?? new THREE.Vector3(4.5, 5, 4.5);
+      const centro = b?.centro.clone().add(this.assetTurntableGroup.position) ?? new THREE.Vector3(0, -1.6, 0);
+      const d = Math.max((y * 1.18) / tanV, (Math.hypot(x, z * 0.45) * 1.16) / tanH) + z * 0.8;
+      return { pos: new THREE.Vector3(centro.x + d * 0.28, centro.y + d * 0.13, centro.z + d * 0.95), target: centro };
     }
+    const d = Math.max((WALL_H / 2 + 0.7) / tanV, (WALL_W / 2 + 0.7) / tanH) * (canvasMode === 'wall' ? 1 : 0.8);
+    return { pos: new THREE.Vector3(0, 0.6, THREE.MathUtils.clamp(d, 16, 92)), target: new THREE.Vector3(0, 0, 0) };
+  }
 
-    // Flat wall (28m x 14m) + spatial3d: fit full width cleanly across desktop, tablet, and mobile
-    const zV = 24.4;
-    const zH = (WALL_W * 0.5 + 1.2) / (tanHalfV * safeAspect);
-    const z = THREE.MathUtils.clamp(Math.max(zV, zH), 24.4, 84.0);
-    const y = isPortrait ? 0.2 : 0.55;
-    const targetY = isPortrait ? -1.35 : -0.1;
-    return {
-      pos: new THREE.Vector3(0, y, z),
-      target: new THREE.Vector3(0, targetY, 0),
-    };
+  /** Los paneles avisan cuánto tapan; la vista se corre para que la obra quede al centro de lo que sí se ve. */
+  public ponMargen(m: { arriba: number; derecha: number; abajo: number; izquierda: number }) {
+    const igual = (Object.keys(m) as (keyof typeof m)[]).every((k) => Math.abs(m[k] - this.margen[k]) < 1);
+    if (igual) return;
+    this.margen = m;
+    this.correVista();
+    if (!this.camaraLibre) this.syncCameraToViewport(false);
+  }
+
+  private correVista() {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = Math.max(1, this.container.clientHeight || window.innerHeight);
+    const m = this.margen;
+    this.camera.setViewOffset(w, h, (m.derecha - m.izquierda) / 2, (m.abajo - m.arriba) / 2, w, h);
   }
 
   private syncCameraToViewport(immediate: boolean) {
@@ -1486,7 +991,7 @@ export class GraffitiSceneEngine {
     this.targetCamPos.copy(frame.pos);
     this.targetControlsCenter.copy(frame.target);
     if (this.scene.fog instanceof THREE.FogExp2) {
-      this.scene.fog.density = Math.min(0.015, 0.36 / Math.max(24, frame.pos.z));
+      this.scene.fog.density = Math.min(0.011, 0.3 / Math.max(24, frame.pos.z));
     }
     if (immediate) {
       this.camera.position.copy(frame.pos);
@@ -1498,15 +1003,20 @@ export class GraffitiSceneEngine {
     }
   }
 
+  /**
+   * Mover: el botón izquierdo o un dedo giran la vista. Pintando, eso pinta, y la
+   * vista se gira con el botón derecho o con dos dedos. Al salir, la cámara se
+   * queda donde está, para pintar por detrás.
+   */
   public setOrbitMode(enabled: boolean) {
     this.orbitMode = enabled;
-    this.controls.enabled = enabled;
-    if (!enabled) {
-      this.syncCameraToViewport(false);
-    }
+    const { MOUSE, TOUCH } = THREE;
+    this.controls.mouseButtons = { LEFT: enabled ? MOUSE.ROTATE : null, MIDDLE: MOUSE.DOLLY, RIGHT: enabled ? MOUSE.PAN : MOUSE.ROTATE };
+    this.controls.touches = { ONE: enabled ? TOUCH.ROTATE : null, TWO: enabled ? TOUCH.DOLLY_PAN : TOUCH.DOLLY_ROTATE };
   }
 
   public resetCamera() {
+    this.camaraLibre = false;
     this.syncCameraToViewport(false);
   }
 
@@ -1518,12 +1028,7 @@ export class GraffitiSceneEngine {
   }
 
   public triggerFloorPulse(hexColor: string) {
-    const times = this.shaderFloorMat.uniforms.uPulseTimes.value as number[];
-    const colors = this.shaderFloorMat.uniforms.uPulseColors.value as THREE.Color[];
-    const idx = this.pulseRingIdx % 4;
-    times[idx] = this.elapsedTime;
-    colors[idx].set(hexColor);
-    this.pulseRingIdx = (this.pulseRingIdx + 1) % 4;
+    this.lugares.pulsa(hexColor);
   }
 
   public calibrateImu(alpha: number, beta: number, gamma: number) {
@@ -1556,33 +1061,47 @@ export class GraffitiSceneEngine {
 
     if (res) {
       this.targetCanQuat.copy(res.quaternion);
-      const z =
-        this.settings.canvasMode === 'spatial3d'
-          ? THREE.MathUtils.mapLinear(this.settings.wallDistance, 8, 42, 4.5, -2.5)
-          : 0;
-      this.targetHitPos.set(res.x, res.y, z);
+      this.apuntaExterno(0, res.x, res.y, THREE.MathUtils.mapLinear(this.settings.wallDistance, 8, 42, 1, -1));
+      if (!this.taller.en3D) this.targetHitPos.set(res.x, res.y, 0);
     }
 
     this.externalSpraying = isSpraying;
     this.externalPressure = pressureMod;
   }
 
+  /** El dedo en el teléfono: `x` y `y` de −1 a 1 en lo que se ve de la obra. */
+  public updateFromPad(x: number, y: number, isSpraying: boolean) {
+    const px = THREE.MathUtils.clamp(x, -1, 1);
+    const py = THREE.MathUtils.clamp(y, -1, 1);
+    this.apuntaExterno(0, px * WALL_W * 0.44, py * WALL_H * 0.46, THREE.MathUtils.mapLinear(this.settings.wallDistance, 8, 42, 1, -1));
+    if (!this.taller.en3D) this.targetHitPos.set(px * (WALL_W / 2 - 0.2), py * (WALL_H / 2 - 0.2), 0);
+    this.targetCanQuat.identity();
+    this.externalSpraying = isSpraying;
+    this.externalPressure = 1;
+  }
+
+  /** El teléfono y las manos apuntan en metros de muro; las obras 3D lo quieren en la parte libre de la vista. */
+  private apuntaExterno(canal: 0 | 1, x: number, y: number, prof: number) {
+    const w = this.container.clientWidth || 1;
+    const h = this.container.clientHeight || 1;
+    const m = this.margen;
+    const nx = THREE.MathUtils.clamp(x / (WALL_W * 0.44), -1, 1);
+    const ny = THREE.MathUtils.clamp(y / (WALL_H * 0.46), -1, 1);
+    this.ndc[canal].set(((m.izquierda - m.derecha) + nx * (w - m.izquierda - m.derecha)) / w, ((m.abajo - m.arriba) + ny * (h - m.arriba - m.abajo)) / h);
+    this.prof[canal] = THREE.MathUtils.clamp(prof, -1, 1);
+  }
+
   public updateFromHands(hands: TrackedHandFrame[]) {
-    const h0 = hands[0];
-    const h1 = hands[1];
+    const h0 = hands.find((h) => h.slot === 0);
+    const h1 = hands.find((h) => h.slot === 1);
 
     if (h0 && h0.detected) {
       const wx = (h0.nx - 0.5) * WALL_W;
       const wy = (0.5 - h0.ny) * WALL_H;
-      const wz =
-        this.settings.canvasMode === 'spatial3d'
-          ? THREE.MathUtils.mapLinear(h0.nz, 0.05, 0.35, -1.5, 5.0)
-          : 0;
-      this.targetHitPos.set(
-        THREE.MathUtils.clamp(wx, -WALL_W / 2 + 0.2, WALL_W / 2 - 0.2),
-        THREE.MathUtils.clamp(wy, -WALL_H / 2 + 0.2, WALL_H / 2 - 0.2),
-        THREE.MathUtils.clamp(wz, -3.5, 6.0)
-      );
+      this.apuntaExterno(0, wx, wy, THREE.MathUtils.mapLinear(h0.nz, 0.08, 0.32, -1, 1));
+      if (!this.taller.en3D) {
+        this.targetHitPos.set(THREE.MathUtils.clamp(wx, -WALL_W / 2 + 0.2, WALL_W / 2 - 0.2), THREE.MathUtils.clamp(wy, -WALL_H / 2 + 0.2, WALL_H / 2 - 0.2), 0);
+      }
       _euler.set((0.5 - h0.ny) * 0.45, (0.5 - h0.nx) * 0.65, 0, 'YXZ');
       this.targetCanQuat.setFromEuler(_euler);
       this.externalSpraying = h0.isPinching;
@@ -1595,15 +1114,10 @@ export class GraffitiSceneEngine {
     if (h1 && h1.detected && this.settings.twoHandMode === 'dual_spray') {
       const wx2 = (h1.nx - 0.5) * WALL_W;
       const wy2 = (0.5 - h1.ny) * WALL_H;
-      const wz2 =
-        this.settings.canvasMode === 'spatial3d'
-          ? THREE.MathUtils.mapLinear(h1.nz, 0.05, 0.35, -1.5, 5.0)
-          : 0;
-      this.secondaryTargetHit.set(
-        THREE.MathUtils.clamp(wx2, -WALL_W / 2 + 0.2, WALL_W / 2 - 0.2),
-        THREE.MathUtils.clamp(wy2, -WALL_H / 2 + 0.2, WALL_H / 2 - 0.2),
-        THREE.MathUtils.clamp(wz2, -3.5, 6.0)
-      );
+      this.apuntaExterno(1, wx2, wy2, THREE.MathUtils.mapLinear(h1.nz, 0.08, 0.32, -1, 1));
+      if (!this.taller.en3D) {
+        this.secondaryTargetHit.set(THREE.MathUtils.clamp(wx2, -WALL_W / 2 + 0.2, WALL_W / 2 - 0.2), THREE.MathUtils.clamp(wy2, -WALL_H / 2 + 0.2, WALL_H / 2 - 0.2), 0);
+      }
       _euler.set((0.5 - h1.ny) * 0.45, (0.5 - h1.nx) * 0.65, 0, 'YXZ');
       this.secondaryTargetQuat.setFromEuler(_euler);
       this.secondaryActive = true;
@@ -1625,6 +1139,12 @@ export class GraffitiSceneEngine {
    * Starts cinematic Timelapse Replay of all recorded wall strokes (animates 3D can + mist!)
    */
   public startReplay(): boolean {
+    if (this.taller.en3D) {
+      const ok = this.taller.obra.empiezaCine();
+      if (ok) this.triggerFloorPulse('#00DDFF');
+      this.emitTelemetry(true);
+      return ok;
+    }
     const dabs = this.sprayEngine.getRecordedDabs();
     if (dabs.length === 0) return false;
     this.replayQueue = dabs.slice();
@@ -1638,6 +1158,9 @@ export class GraffitiSceneEngine {
   }
 
   public stopReplay() {
+    this.taller.pieza.paraCine();
+    this.taller.aire.paraCine();
+    if (!this.replayActive) return;
     this.replayActive = false;
     this.replayQueue = [];
     this.sprayEngine.endStroke();
@@ -1648,128 +1171,88 @@ export class GraffitiSceneEngine {
   /**
    * Loads a multi-layered Spatialgineers SGX Street Mural (or 360° 3D Sculpture Coat in asset3d mode) via animated timelapse replay!
    */
-  public loadDemoMural() {
+  public loadDemoMural(): boolean {
     this.stopReplay();
+    this.triggerFloorPulse('#FDCC0D');
+    if (this.taller.en3D) {
+      const ok = this.taller.demo();
+      this.emitTelemetry(true);
+      return ok;
+    }
     const rawDabs = this.sprayEngine.buildSgxDemoSequence();
     this.sprayEngine.clear(false);
-    if (this.settings.canvasMode === 'asset3d') {
-      // Map the SGX demo mural onto both Front (0.04..0.46) and Back (0.54..0.96) hemispheres of the 3D sculpture!
-      const frontDabs: RecordedDab[] = rawDabs.map((d) => ({
-        ...d,
-        u: 0.05 + d.u * 0.4,
-        settings: {
-          ...d.settings,
-          stencilAnchorU: 0.05 + d.settings.stencilAnchorU * 0.4,
-        },
-      }));
-      const backDabs: RecordedDab[] = rawDabs.map((d, i) => ({
-        ...d,
-        newStroke: i === 0 ? true : d.newStroke,
-        u: 0.55 + d.u * 0.4,
-        settings: {
-          ...d.settings,
-          stencilAnchorU: 0.55 + d.settings.stencilAnchorU * 0.4,
-        },
-      }));
-      this.replayQueue = [...frontDabs, ...backDabs];
-    } else {
-      this.replayQueue = rawDabs;
-    }
+    this.replayQueue = rawDabs;
     this.replayIndex = 0;
     this.replayAccumulator = 0;
     this.replayActive = true;
-    this.triggerFloorPulse('#FDCC0D');
     this.emitTelemetry(true);
+    return true;
   }
 
   public undo(): boolean {
     this.stopReplay();
-    if (this.settings.canvasMode === 'spatial3d' && this.spatialStrokes.length > 0) {
-      const last = this.spatialStrokes.pop()!;
-      this.spatialGroup.remove(last);
-      this.spatialRedoStrokes.push(last);
-      this.emitTelemetry(true);
-      return true;
-    }
-    const ok = this.sprayEngine.undo();
+    const ok = this.taller.en3D ? this.taller.obra.deshace() : this.sprayEngine.undo();
+    if (!this.taller.en3D) this.apuntaMuro();
     this.emitTelemetry(true);
     return ok;
   }
 
   public redo(): boolean {
     this.stopReplay();
-    if (this.settings.canvasMode === 'spatial3d' && this.spatialRedoStrokes.length > 0) {
-      const next = this.spatialRedoStrokes.pop()!;
-      this.spatialGroup.add(next);
-      this.spatialStrokes.push(next);
-      this.emitTelemetry(true);
-      return true;
-    }
-    const ok = this.sprayEngine.redo();
+    const ok = this.taller.en3D ? this.taller.obra.rehace() : this.sprayEngine.redo();
+    if (!this.taller.en3D) this.apuntaMuro();
     this.emitTelemetry(true);
     return ok;
   }
 
+  /** Limpia la obra que se está viendo. Se puede deshacer. */
   public clearAll() {
     this.stopReplay();
-    this.sprayEngine.clear(false);
-    this.spatialStrokes.forEach((p) => {
-      this.spatialGroup.remove(p);
-      p.geometry.dispose();
-      (p.material as THREE.Material).dispose();
-    });
-    this.spatialRedoStrokes.forEach((p) => {
-      p.geometry.dispose();
-      (p.material as THREE.Material).dispose();
-    });
-    this.spatialStrokes = [];
-    this.spatialRedoStrokes = [];
+    if (this.taller.en3D) this.taller.obra.limpia();
+    else {
+      this.sprayEngine.clear(false);
+      this.apuntaMuro();
+    }
     this.emitTelemetry(true);
   }
 
-  public exportPng(videoBg?: HTMLVideoElement | null): string {
-    // Hide stencil ghost and laser reticle for clean gallery export
-    const prevStencilVis = this.stencilPreviewMesh.visible;
-    this.stencilPreviewMesh.visible = false;
-    this.reticleGroup.visible = false;
-    this.laserLine.visible = false;
+  /** Guarda el muro cuando la persona descansa un momento, no en cada trazo. */
+  private apuntaMuro() {
+    window.clearTimeout(this.guardaMuroEn);
+    this.guardaMuroEn = window.setTimeout(() => {
+      if (this.disposed) return;
+      if (this.replayActive) return this.apuntaMuro();
+      if (!this.sprayEngine.getStrokeCount()) void guardaMuro(null);
+      else void this.sprayEngine.retrata().then((m) => m && guardaMuro(m));
+    }, 1200);
+  }
 
-    this.renderer.render(this.scene, this.camera);
+  /** La foto: la escena centrada, sin latas ni guías. El marco lo pone la interfaz. */
+  public retrata(videoBg?: HTMLVideoElement | null): HTMLCanvasElement {
+    const guias = [this.stencilPreviewMesh, this.reticleGroup, this.laserLine, this.canGroup, this.secondaryCanGroup, this.secondaryReticleGroup, this.secondaryLaserLine, this.plumePoints];
+    const antes = guias.map((g) => g.visible);
+    guias.forEach((g) => (g.visible = false));
+    this.camera.clearViewOffset();
+    this.dibuja();
 
     const out = document.createElement('canvas');
     out.width = this.renderer.domElement.width;
     out.height = this.renderer.domElement.height;
     const ctx = out.getContext('2d')!;
-
     if (videoBg && this.settings.wallPreset === 'ar_live' && videoBg.videoWidth > 0) {
+      const k = Math.max(out.width / videoBg.videoWidth, out.height / videoBg.videoHeight);
+      const w = videoBg.videoWidth * k;
+      const h = videoBg.videoHeight * k;
       ctx.save();
       ctx.scale(-1, 1);
-      ctx.drawImage(videoBg, -out.width, 0, out.width, out.height);
+      ctx.drawImage(videoBg, -out.width / 2 - w / 2, (out.height - h) / 2, w, h);
       ctx.restore();
     }
     ctx.drawImage(this.renderer.domElement, 0, 0);
 
-    // Optional SGX Icon badge on PNG export
-    if (this.settings.exportSeal) {
-      const iconRadius = Math.max(36, Math.min(64, Math.round(out.width * 0.038)));
-      const marginX = Math.round(iconRadius * 1.45);
-      const marginY = Math.round(iconRadius * 1.65);
-      drawSgxSealBadge(
-        ctx,
-        out.width - marginX,
-        out.height - marginY,
-        iconRadius,
-        SGX_SEAL_HUD_CYAN,
-        'SGX-Rffiti'
-      );
-    }
-
-    const dataUrl = out.toDataURL('image/png');
-
-    this.stencilPreviewMesh.visible = prevStencilVis;
-    this.reticleGroup.visible = true;
-    this.laserLine.visible = true;
-    return dataUrl;
+    guias.forEach((g, i) => (g.visible = antes[i]));
+    this.correVista();
+    return out;
   }
 
   // ==========================================
@@ -1805,7 +1288,7 @@ export class GraffitiSceneEngine {
       if (p.life < p.maxLife) {
         p.life += dt;
         p.pos.addScaledVector(p.vel, dt);
-        if (p.pos.z < 0.06 && this.settings.canvasMode === 'wall') {
+        if (p.pos.z < 0.06 && !this.taller.en3D) {
           p.pos.z = 0.06;
           p.vel.z *= -0.15;
           p.vel.x *= 0.88;
@@ -1821,202 +1304,92 @@ export class GraffitiSceneEngine {
     this.plumePoints.geometry.attributes.position.needsUpdate = true;
   }
 
-  private appendSpatialParticles(center: THREE.Vector3) {
-    const isNeon = this.settings.capType === 'neon_uv';
-    if (!this.activeSpatialGeo) {
-      this.activeSpatialPositions = [];
-      this.activeSpatialColors = [];
-      this.activeSpatialGeo = new THREE.BufferGeometry();
-      const mat = new THREE.PointsMaterial({
-        size: (isNeon ? 0.54 : 0.36) * this.settings.size,
-        vertexColors: true,
-        map: this.spraySpriteTex,
-        transparent: true,
-        opacity: isNeon ? 0.98 : Math.min(0.95, 0.48 + this.settings.pressure * 0.5),
-        blending: isNeon ? THREE.AdditiveBlending : THREE.NormalBlending,
-        toneMapped: !isNeon,
-        depthWrite: false,
-      });
-      this.activeSpatialPoints = new THREE.Points(this.activeSpatialGeo, mat);
-      this.activeSpatialPoints.frustumCulled = false;
-      this.spatialGroup.add(this.activeSpatialPoints);
-      this.spatialRedoStrokes = [];
-    }
-
-    const spec = CAP_SPECS[this.settings.capType];
-    const spread = 0.42 * this.settings.size * spec.spreadMultiplier * this.settings.scatter;
-    const count = Math.floor((isNeon ? 26 : 18) * spec.densityMultiplier * this.settings.pressure);
-    const neonPal = isNeon ? computeNeonColorPalette(this.settings.color) : null;
-    _colorTmp.set(neonPal ? neonPal.neonHex : this.settings.color);
-
-    for (let i = 0; i < count; i++) {
-      if (this.activeSpatialPositions.length / 3 >= MAX_SPATIAL_PARTICLES) break;
-      const rNorm = Math.pow(Math.random(), isNeon ? 0.55 : 0.7);
-      const r = rNorm * spread;
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      this.activeSpatialPositions.push(
-        center.x + r * Math.sin(phi) * Math.cos(theta),
-        center.y + r * Math.sin(phi) * Math.sin(theta),
-        center.z + r * Math.cos(phi)
-      );
-      if (isNeon && rNorm < 0.32) {
-        // Hot incandescent white-tinted core particles inside 3D neon air strokes!
-        this.activeSpatialColors.push(
-          Math.min(1.6, _colorTmp.r * 0.6 + 0.95),
-          Math.min(1.6, _colorTmp.g * 0.6 + 0.95),
-          Math.min(1.6, _colorTmp.b * 0.6 + 0.95)
-        );
-      } else {
-        const shade = isNeon ? 1.25 + Math.random() * 0.35 : 0.85 + Math.random() * 0.25;
-        this.activeSpatialColors.push(_colorTmp.r * shade, _colorTmp.g * shade, _colorTmp.b * shade);
-      }
-    }
-
-    this.activeSpatialGeo.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(this.activeSpatialPositions, 3)
-    );
-    this.activeSpatialGeo.setAttribute(
-      'color',
-      new THREE.Float32BufferAttribute(this.activeSpatialColors, 3)
-    );
-  }
-
-  private finalizeSpatialStroke() {
-    if (this.activeSpatialPoints) {
-      this.spatialStrokes.push(this.activeSpatialPoints);
-      this.activeSpatialPoints = null;
-      this.activeSpatialGeo = null;
-      this.activeSpatialPositions = [];
-      this.activeSpatialColors = [];
-    }
-  }
-
   // ==========================================
   // POINTER / RESIZE / CONTEXT EVENTS
   // ==========================================
 
   private onPointerDown = (e: PointerEvent) => {
-    if (this.orbitMode || e.button === 2) return;
     if (e.target !== this.renderer.domElement) return;
-    if (this.replayActive) this.stopReplay();
+    // El segundo dedo es para girar la vista: el primero deja de pintar.
+    if (!e.isPrimary) return this.sueltaPuntero();
+    if (this.orbitMode || e.button !== 0) return;
+    this.stopReplay();
+    this.isTransitioningCam = false;
     this.pointerSpraying = true;
     this.updatePointerHit(e);
-    this.smoothHitPos.copy(this.targetHitPos);
     this.renderer.domElement.setPointerCapture(e.pointerId);
-
-    // Deposit initial stroke dab immediately so rapid taps/swipes never miss a stroke
-    if (this.settings.canvasMode === 'asset3d' && !this.isHittingAsset) {
-      return;
-    }
-    const { u, v } = this.resolvePrimaryPaintUV();
-    if (!this.wasSpraying) {
-      if (this.settings.canvasMode === 'wall' || this.settings.canvasMode === 'asset3d') {
-        this.sprayEngine.beginStroke(u, v, this.settings.stencil, true, 0);
-      }
-      this.triggerFloorPulse(this.settings.color);
-      this.wasSpraying = true;
-    }
-    if (this.settings.canvasMode === 'wall' || this.settings.canvasMode === 'asset3d') {
-      this.sprayEngine.spraySegment(u, v, this.settings, 1.0, this.canPressure, true, true, 0);
+    this.triggerFloorPulse(this.settings.color);
+    if (this.taller.en3D) {
+      // Un toque rápido también deja su punto, aunque el próximo cuadro tarde.
+      this.pinta3D(0, 1);
+      this.smoothHitPos.copy(this.targetHitPos);
     } else {
-      this.appendSpatialParticles(this.targetHitPos);
+      this.smoothHitPos.copy(this.targetHitPos);
+      const { u, v } = this.resolvePrimaryPaintUV();
+      if (!this.wasSpraying) this.sprayEngine.beginStroke(u, v, this.settings.stencil, true, 0);
+      this.sprayEngine.spraySegment(u, v, this.settings, 1.0, this.canPressure, true, true, 0);
     }
+    this.wasSpraying = true;
     this.emitTelemetry(true);
   };
 
   private onPointerMove = (e: PointerEvent) => {
-    if (this.orbitMode || this.replayActive) return;
+    if (this.orbitMode || this.replayActive || !e.isPrimary) return;
     this.updatePointerHit(e);
-    if (this.pointerSpraying) {
+    if (this.pointerSpraying && !this.taller.en3D) {
       this.smoothHitPos.lerp(this.targetHitPos, 0.65);
-      if (this.settings.canvasMode === 'asset3d' && !this.isHittingAsset) {
-        return;
-      }
       const { u, v } = this.resolvePrimaryPaintUV();
-      if (!this.wasSpraying) {
-        if (this.settings.canvasMode === 'wall' || this.settings.canvasMode === 'asset3d') {
-          this.sprayEngine.beginStroke(u, v, this.settings.stencil, true, 0);
-        }
-        this.wasSpraying = true;
-      }
-      if (this.settings.canvasMode === 'wall' || this.settings.canvasMode === 'asset3d') {
-        this.sprayEngine.spraySegment(u, v, this.settings, 1.0, this.canPressure, true, false, 0);
-      } else {
-        this.appendSpatialParticles(this.targetHitPos);
-      }
+      this.sprayEngine.spraySegment(u, v, this.settings, 1.0, this.canPressure, true, false, 0);
     }
   };
 
   private onPointerUp = (e: PointerEvent) => {
+    if (!e.isPrimary) return;
+    this.sueltaPuntero();
+    if (this.renderer.domElement.hasPointerCapture(e.pointerId)) this.renderer.domElement.releasePointerCapture(e.pointerId);
+  };
+
+  private sueltaPuntero() {
+    if (!this.pointerSpraying) return;
     this.pointerSpraying = false;
     if (this.wasSpraying && !this.externalSpraying) {
       this.wasSpraying = false;
-      if (this.settings.canvasMode === 'wall' || this.settings.canvasMode === 'asset3d') {
-        this.sprayEngine.endStroke(0);
-      } else {
-        this.finalizeSpatialStroke();
-      }
-      this.emitTelemetry(true);
+      this.cierraTrazo(0);
     }
-    try {
-      this.renderer.domElement.releasePointerCapture(e.pointerId);
-    } catch {
-      // ignore if not captured
+  }
+
+  private cierraTrazo(canal: 0 | 1) {
+    if (this.taller.en3D) this.taller.suelta(canal);
+    else {
+      this.sprayEngine.endStroke(canal);
+      this.apuntaMuro();
+      this.avisaTrazo(this.settings.color, 1000);
     }
-  };
+    this.emitTelemetry(true);
+  }
+
+  /** Apunta y pinta un cuadro en la obra 3D. Devuelve si la lata le da a algo. */
+  private pinta3D(canal: 0 | 1, fuerza: number): boolean {
+    const m = this.apunta3D(canal);
+    if (!m) return false;
+    this.pintoExterno = !this.pointerSpraying;
+    const segunda = canal === 1 && this.settings.dualHandDifferentColor;
+    this.taller.pinta(canal, m, fuerza * (0.55 + this.canPressure * 0.45), segunda ? this.settings.secondaryColor : this.settings.color);
+    return m.toca;
+  }
+
+  private apunta3D(canal: 0 | 1): Mira | null {
+    const m = this.taller.apunta(canal, this.ndc[canal].x, this.ndc[canal].y, this.prof[canal]);
+    this.miras[canal] = m;
+    if (m) (canal === 0 ? this.targetHitPos : this.secondaryTargetHit).copy(m.mundo);
+    return m;
+  }
 
   private resolvePrimaryPaintUV(): { u: number; v: number } {
-    if (this.settings.canvasMode === 'asset3d') {
-      return {
-        u: THREE.MathUtils.clamp(this.targetHitUV.x, 0, 1),
-        v: THREE.MathUtils.clamp(this.targetHitUV.y, 0, 1),
-      };
-    }
     return {
       u: THREE.MathUtils.clamp((this.targetHitPos.x + WALL_W / 2) / WALL_W, 0, 1),
       v: THREE.MathUtils.clamp((this.targetHitPos.y + WALL_H / 2) / WALL_H, 0, 1),
     };
-  }
-
-  private raycastAssetAtNdc(
-    ndcX: number,
-    ndcY: number,
-    allowConeFallback: boolean
-  ): { point: THREE.Vector3; uv: THREE.Vector2; normal: THREE.Vector3 } | null {
-    if (this.activeAssetHitMeshes.length === 0) return null;
-    this.assetTurntableGroup.updateMatrixWorld(true);
-
-    const offsets: [number, number][] = allowConeFallback
-      ? [
-          [0, 0],
-          [0.026, 0],
-          [-0.026, 0],
-          [0, 0.026],
-          [0, -0.026],
-          [0.048, 0.048],
-          [-0.048, -0.048],
-        ]
-      : [[0, 0]];
-
-    for (const [ox, oy] of offsets) {
-      _mouse.set(ndcX + ox, ndcY + oy);
-      _raycaster.setFromCamera(_mouse, this.camera);
-      const hits = _raycaster.intersectObjects(this.activeAssetHitMeshes, false);
-      if (hits.length > 0 && hits[0].uv) {
-        const h = hits[0];
-        const normal = h.face
-          ? h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize()
-          : new THREE.Vector3(0, 0, 1);
-        return {
-          point: h.point.clone(),
-          uv: h.uv.clone(),
-          normal,
-        };
-      }
-    }
-    return null;
   }
 
   private updatePointerHit(e: PointerEvent) {
@@ -2024,28 +1397,15 @@ export class GraffitiSceneEngine {
     const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
-    if (this.settings.canvasMode === 'asset3d') {
-      const hitAsset = this.raycastAssetAtNdc(ndcX, ndcY, this.pointerSpraying);
-      if (hitAsset) {
-        this.isHittingAsset = true;
-        this.targetHitPos.copy(hitAsset.point);
-        this.targetHitUV.copy(hitAsset.uv);
-        this.targetHitNormal.copy(hitAsset.normal);
-        _euler.set((hitAsset.point.y / WALL_H) * 0.4, (-hitAsset.point.x / WALL_W) * 0.55, 0, 'YXZ');
-        this.targetCanQuat.setFromEuler(_euler);
-        return;
-      }
-      this.isHittingAsset = false;
+    if (this.taller.en3D) {
+      this.ndc[0].set(ndcX, ndcY);
+      this.prof[0] = THREE.MathUtils.mapLinear(this.settings.wallDistance, 8, 42, 1, -1);
+      return;
     }
 
     _mouse.set(ndcX, ndcY);
     _raycaster.setFromCamera(_mouse, this.camera);
-
-    const zPlaneDist =
-      this.settings.canvasMode === 'spatial3d'
-        ? -THREE.MathUtils.mapLinear(this.settings.wallDistance, 8, 42, 4.5, -2.5)
-        : 0;
-    _wallPlane.constant = zPlaneDist;
+    _wallPlane.constant = 0;
 
     if (_raycaster.ray.intersectPlane(_wallPlane, _hit)) {
       _hit.x = THREE.MathUtils.clamp(_hit.x, -WALL_W / 2 + 0.15, WALL_W / 2 - 0.15);
@@ -2064,9 +1424,9 @@ export class GraffitiSceneEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    if (!this.orbitMode) {
-      this.syncCameraToViewport(true);
-    }
+    this.composer?.setSize(w, h);
+    this.correVista();
+    if (!this.camaraLibre) this.syncCameraToViewport(true);
   };
 
   private onContextLost = (e: Event) => {
@@ -2095,12 +1455,12 @@ export class GraffitiSceneEngine {
       y: this.smoothHitPos.y,
       z: this.smoothHitPos.z,
       isSpraying: this.pointerSpraying || this.externalSpraying || this.replayActive,
-      isReplaying: this.replayActive,
+      isReplaying: this.replayActive || this.taller.obra.enCine,
       canPressure: this.canPressure,
-      strokeCount: this.sprayEngine.getStrokeCount() + this.spatialStrokes.length,
+      strokeCount: this.taller.en3D ? this.taller.obra.cuantos : this.sprayEngine.getStrokeCount(),
       recordedCount: this.sprayEngine.getRecordedDabs().length,
-      canUndo: this.sprayEngine.canUndo() || this.spatialStrokes.length > 0,
-      canRedo: this.sprayEngine.canRedo() || this.spatialRedoStrokes.length > 0,
+      canUndo: this.taller.en3D ? this.taller.obra.puedeDeshacer : this.sprayEngine.canUndo(),
+      canRedo: this.taller.en3D ? this.taller.obra.puedeRehacer : this.sprayEngine.canRedo(),
       isSoftwareGl: this.isSoftwareGl,
     });
   }
@@ -2129,8 +1489,9 @@ export class GraffitiSceneEngine {
   private stepTimelapseReplay(rawDt: number) {
     if (!this.replayActive) return;
 
-    this.replayAccumulator += Math.min(rawDt, 0.35) * 95; // ~2s full mural pace across GPU & software WebGL
-    const count = Math.max(1, Math.min(24, Math.floor(this.replayAccumulator)));
+    // Una obra corta va a paso de mano; una larga se aprieta para caber en diez segundos.
+    this.replayAccumulator += Math.min(rawDt, 0.35) * Math.max(95, this.replayQueue.length / 10);
+    const count = Math.max(1, Math.min(120, Math.floor(this.replayAccumulator)));
     this.replayAccumulator -= count;
 
     let lastDab: RecordedDab | null = null;
@@ -2139,8 +1500,6 @@ export class GraffitiSceneEngine {
       lastDab = dab;
       const merged: SpraySettings = {
         ...this.settings,
-        symmetry: 'off',
-        stencil: 'none',
         ...dab.settings,
       };
       if (dab.newStroke) {
@@ -2183,17 +1542,28 @@ export class GraffitiSceneEngine {
     const rawDt = this.clock.getDelta();
     const dt = Math.min(rawDt, 0.08);
     this.elapsedTime += dt;
-    this.shaderFloorMat.uniforms.uTime.value = this.elapsedTime;
-    if (!this.prefersReducedMotion) {
-      this.energyDomeMat.uniforms.uTime.value = this.elapsedTime;
-      this.fresnelShellMat.uniforms.uTime.value = this.elapsedTime;
-      if (this.stageGroups.guild_hall.visible && this.guildCoreGroup) {
-        this.guildCoreGroup.rotation.y = this.elapsedTime * 0.35;
-      }
-      if (this.settings.canvasMode === 'asset3d' && this.settings.assetAutoRotate) {
-        this.assetTurntableGroup.rotation.y += dt * 0.55;
-      }
+    this.lugares.avanza(this.elapsedTime);
+    if (this.settings.canvasMode === 'asset3d' && this.settings.assetAutoRotate) this.assetTurntableGroup.rotation.y += dt * 0.55;
+    if (Math.abs(this.giro) > 0.0005) {
+      const paso = this.giro * (1 - Math.exp(-8 * dt));
+      this.giro -= paso;
+      this.assetTurntableGroup.rotation.y += paso;
     }
+    const en3D = this.taller.en3D;
+    if (en3D && !this.replayActive) {
+      this.apunta3D(0);
+      if (this.secondaryActive) this.apunta3D(1);
+    }
+    const cine = this.taller.obra.avanza(dt);
+    if (cine) {
+      this.targetHitPos.copy(this.settings.canvasMode === 'asset3d' ? cine.punto.applyMatrix4(this.taller.tarima.matrixWorld) : cine.punto);
+      this.canBodyMat.color.set(cine.color);
+    } else if (this.enCine) {
+      this.canBodyMat.color.set(this.settings.color);
+      this.callbacks.onReplayComplete?.();
+      this.emitTelemetry(true);
+    }
+    this.enCine = !!cine;
 
     const alpha = 1 - Math.exp(-18 * dt);
 
@@ -2205,31 +1575,17 @@ export class GraffitiSceneEngine {
     // 1. Smoothly damp hit cursor, stencil projection & 3D spray can
     this.smoothHitPos.lerp(this.targetHitPos, alpha);
     this.reticleGroup.position.set(this.smoothHitPos.x, this.smoothHitPos.y, this.smoothHitPos.z + 0.12);
+    this.poseReticula(this.reticleGroup, this.miras[0]);
     if (this.stencilPreviewMesh.visible) {
-      if (this.settings.stencilLocked) {
-        if (this.settings.canvasMode === 'asset3d') {
-          const localU =
-            this.settings.stencilAnchorU < 0.5
-              ? this.settings.stencilAnchorU - 0.25
-              : 0.75 - this.settings.stencilAnchorU;
-          this.stencilPreviewMesh.position.set(
-            (localU / 0.42) * 8.2,
-            (this.settings.stencilAnchorV - 0.5) * 8.2 - 0.35,
-            1.45
-          );
-        } else {
-          this.stencilPreviewMesh.position.set(
-            (this.settings.stencilAnchorU - 0.5) * WALL_W,
-            (this.settings.stencilAnchorV - 0.5) * WALL_H,
-            0.06
-          );
+      if (en3D) {
+        const c = this.taller.carton(this.miras[0]);
+        this.stencilPreviewMesh.scale.setScalar(c ? c.radio / 2 : 0.0001);
+        if (c) {
+          this.stencilPreviewMesh.position.copy(c.pos);
+          this.stencilPreviewMesh.quaternion.setFromRotationMatrix(_mat.makeBasis(c.u, c.v, _v3.crossVectors(c.u, c.v)));
         }
-      } else {
-        this.stencilPreviewMesh.position.set(
-          this.smoothHitPos.x,
-          this.smoothHitPos.y,
-          this.settings.canvasMode === 'asset3d' ? Math.max(1.2, this.smoothHitPos.z + 0.25) : 0.06
-        );
+      } else if (!this.settings.stencilLocked) {
+        this.stencilPreviewMesh.position.set(this.smoothHitPos.x, this.smoothHitPos.y, 0.06);
       }
     }
 
@@ -2239,11 +1595,14 @@ export class GraffitiSceneEngine {
       0.35,
       3.0
     );
-    this.reticleGroup.scale.setScalar(retScale);
+    const escalaMira = en3D ? this.taller.radioDelChorro / 0.35 : retScale;
+    this.reticleGroup.scale.setScalar(escalaMira);
 
     const canOffsetZ = THREE.MathUtils.clamp(this.settings.wallDistance * 0.22, 2.2, 6.2);
-    _v3.set(this.smoothHitPos.x + 0.4, this.smoothHitPos.y - 1.15, this.smoothHitPos.z + canOffsetZ);
-    this.canPos.lerp(_v3, 1 - Math.exp(-12 * dt));
+    if (en3D) this.sitioDeLata(this.smoothHitPos, 1, _v3);
+    else _v3.set(this.smoothHitPos.x + 0.4, this.smoothHitPos.y - 1.15, this.smoothHitPos.z + canOffsetZ);
+    this.canPos.lerp(_v3, 1 - Math.exp(-(en3D ? 22 : 12) * dt));
+    if (en3D) this.targetCanQuat.copy(this.camera.quaternion);
     this.canGroup.position.copy(this.canPos);
 
     if (this.canShakeTimer > 0) {
@@ -2275,12 +1634,12 @@ export class GraffitiSceneEngine {
         this.secondarySmoothHit.y,
         this.secondarySmoothHit.z + 0.12
       );
-      this.secondaryReticleGroup.scale.setScalar(retScale);
-      _v3.set(
-        this.secondarySmoothHit.x - 0.4,
-        this.secondarySmoothHit.y - 1.15,
-        this.secondarySmoothHit.z + canOffsetZ
-      );
+      this.poseReticula(this.secondaryReticleGroup, this.miras[1]);
+      this.secondaryReticleGroup.scale.setScalar(escalaMira);
+      if (en3D) {
+        this.sitioDeLata(this.secondarySmoothHit, -1, _v3);
+        this.secondaryTargetQuat.copy(this.camera.quaternion);
+      } else _v3.set(this.secondarySmoothHit.x - 0.4, this.secondarySmoothHit.y - 1.15, this.secondarySmoothHit.z + canOffsetZ);
       this.secondaryCanPos.lerp(_v3, 1 - Math.exp(-12 * dt));
       this.secondaryCanGroup.position.copy(this.secondaryCanPos);
       this.secondaryCanGroup.quaternion.slerp(this.secondaryTargetQuat, 1 - Math.exp(-14 * dt));
@@ -2300,119 +1659,40 @@ export class GraffitiSceneEngine {
     // 2. Interactive Spray Execution (Hand 1 / Mouse / Phone IMU)
     const isSpraying = !this.replayActive && (this.pointerSpraying || this.externalSpraying) && !this.orbitMode;
     const pressureMod = this.externalSpraying ? this.externalPressure : 1.0;
+    if (isSpraying || this.secondarySpraying) this.pintoDosManos = this.secondarySpraying && this.externalSpraying;
 
     if (isSpraying) {
-      // If external input (AR hand / Phone IMU) is active in asset3d mode, raycast from smoothHitPos toward the 3D asset!
-      if (this.externalSpraying && this.settings.canvasMode === 'asset3d') {
-        const ndcX = THREE.MathUtils.clamp(this.targetHitPos.x / (WALL_W * 0.42), -1, 1);
-        const ndcY = THREE.MathUtils.clamp(this.targetHitPos.y / (WALL_H * 0.55), -1, 1);
-        const hitAsset = this.raycastAssetAtNdc(ndcX, ndcY, true);
-        if (hitAsset) {
-          this.isHittingAsset = true;
-          this.targetHitPos.copy(hitAsset.point);
-          this.targetHitUV.copy(hitAsset.uv);
-        } else {
-          this.isHittingAsset = false;
-        }
-      }
-
-      const canPaintSurface =
-        this.settings.canvasMode !== 'asset3d' || this.isHittingAsset;
-
-      if (canPaintSurface) {
+      if (!this.wasSpraying) this.triggerFloorPulse(this.settings.color);
+      if (en3D) this.pinta3D(0, pressureMod);
+      else {
         const { u, v } = this.resolvePrimaryPaintUV();
-        const isFirstInStroke = !this.wasSpraying;
-        if (isFirstInStroke) {
-          if (this.settings.canvasMode === 'wall' || this.settings.canvasMode === 'asset3d') {
-            this.sprayEngine.beginStroke(u, v, this.settings.stencil, true, 0);
-          }
-          this.triggerFloorPulse(this.settings.color);
-        }
-
-        if (this.settings.canvasMode === 'wall' || this.settings.canvasMode === 'asset3d') {
-          this.sprayEngine.spraySegment(
-            u,
-            v,
-            this.settings,
-            pressureMod,
-            this.canPressure,
-            true,
-            isFirstInStroke,
-            0
-          );
-        } else {
-          this.appendSpatialParticles(this.smoothHitPos);
-        }
+        if (!this.wasSpraying) this.sprayEngine.beginStroke(u, v, this.settings.stencil, true, 0);
+        this.sprayEngine.spraySegment(u, v, this.settings, pressureMod, this.canPressure, true, !this.wasSpraying, 0);
       }
 
       this.canPressure = Math.max(0.35, this.canPressure - dt * 0.045);
       this.emitPlumeParticles(nozzleWorld, this.smoothHitPos, dt, this.settings.color);
     } else if (this.wasSpraying) {
-      if (this.settings.canvasMode === 'wall' || this.settings.canvasMode === 'asset3d') {
-        this.sprayEngine.endStroke(0);
-      } else {
-        this.finalizeSpatialStroke();
-      }
-      this.emitTelemetry(true);
+      this.cierraTrazo(0);
     }
 
     // 2B. Simultaneous 2nd-Hand AR Spray Execution (Channel 1)
     const isSpraying2 = showSecondary && this.secondarySpraying;
     if (isSpraying2) {
-      let u2 = THREE.MathUtils.clamp((this.secondarySmoothHit.x + WALL_W / 2) / WALL_W, 0, 1);
-      let v2 = THREE.MathUtils.clamp((this.secondarySmoothHit.y + WALL_H / 2) / WALL_H, 0, 1);
-      let canPaint2 = true;
-
-      if (this.settings.canvasMode === 'asset3d') {
-        const ndcX2 = THREE.MathUtils.clamp(this.secondaryTargetHit.x / (WALL_W * 0.42), -1, 1);
-        const ndcY2 = THREE.MathUtils.clamp(this.secondaryTargetHit.y / (WALL_H * 0.55), -1, 1);
-        const hitAsset2 = this.raycastAssetAtNdc(ndcX2, ndcY2, true);
-        if (hitAsset2) {
-          this.secondaryIsHittingAsset = true;
-          this.secondaryTargetHit.copy(hitAsset2.point);
-          this.secondaryTargetHitUV.copy(hitAsset2.uv);
-          u2 = hitAsset2.uv.x;
-          v2 = hitAsset2.uv.y;
-        } else {
-          this.secondaryIsHittingAsset = false;
-          canPaint2 = false;
-        }
-      }
-
-      const secColor = this.settings.dualHandDifferentColor
-        ? this.settings.secondaryColor
-        : this.settings.color;
-      const secSettings: SpraySettings = { ...this.settings, color: secColor };
+      const secColor = this.settings.dualHandDifferentColor ? this.settings.secondaryColor : this.settings.color;
       const isFirst2 = !this.secondaryWasSpraying;
-      if (canPaint2) {
-        if (isFirst2) {
-          if (this.settings.canvasMode === 'wall' || this.settings.canvasMode === 'asset3d') {
-            this.sprayEngine.beginStroke(u2, v2, this.settings.stencil, !isSpraying, 1);
-          }
-          this.triggerFloorPulse(secColor);
-        }
-        if (this.settings.canvasMode === 'wall' || this.settings.canvasMode === 'asset3d') {
-          this.sprayEngine.spraySegment(
-            u2,
-            v2,
-            secSettings,
-            this.secondaryPressure,
-            this.canPressure,
-            true,
-            isFirst2,
-            1
-          );
-        } else {
-          this.appendSpatialParticles(this.secondarySmoothHit);
-        }
+      if (isFirst2) this.triggerFloorPulse(secColor);
+      if (en3D) this.pinta3D(1, this.secondaryPressure);
+      else {
+        const u2 = THREE.MathUtils.clamp((this.secondarySmoothHit.x + WALL_W / 2) / WALL_W, 0, 1);
+        const v2 = THREE.MathUtils.clamp((this.secondarySmoothHit.y + WALL_H / 2) / WALL_H, 0, 1);
+        if (isFirst2) this.sprayEngine.beginStroke(u2, v2, this.settings.stencil, !isSpraying, 1);
+        this.sprayEngine.spraySegment(u2, v2, { ...this.settings, color: secColor }, this.secondaryPressure, this.canPressure, true, isFirst2, 1);
       }
       const nozzle2 = _v2.set(0, 1.39, -0.14).applyMatrix4(this.secondaryCanGroup.matrixWorld);
       this.emitPlumeParticles(nozzle2, this.secondarySmoothHit, dt, secColor);
     } else if (this.secondaryWasSpraying) {
-      if (this.settings.canvasMode === 'wall' || this.settings.canvasMode === 'asset3d') {
-        this.sprayEngine.endStroke(1);
-      }
-      this.emitTelemetry(true);
+      this.cierraTrazo(1);
     }
     this.secondaryWasSpraying = isSpraying2;
 
@@ -2429,7 +1709,7 @@ export class GraffitiSceneEngine {
     // Dynamic Spray-Point Colored Light illuminates the wall/sculpture while spraying or replaying
     const lightTarget = anySpraying || this.replayActive ? (this.settings.lightingMood === 'night_neon' ? 3.8 : 1.6) : 0;
     this.sprayPointLight.intensity = THREE.MathUtils.lerp(this.sprayPointLight.intensity, lightTarget, 1 - Math.exp(-14 * dt));
-    this.sprayPointLight.position.set(this.smoothHitPos.x, this.smoothHitPos.y, this.smoothHitPos.z + 2.4);
+    this.sprayPointLight.position.copy(this.smoothHitPos).addScaledVector(en3D && this.miras[0] ? this.miras[0].normal : _z, 2.4);
 
     // 3. Simulate live paint drips & 3D mist plume
     this.sprayEngine.updateDrips(dt);
@@ -2448,8 +1728,10 @@ export class GraffitiSceneEngine {
     this.controls.update();
 
     // 5. Render Frame
-    this.renderer.render(this.scene, this.camera);
+    this.taller.material.uniforms.uScale.value = this.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+    this.dibuja();
     this.emitTelemetry(false);
+    this.cuidaElRitmo(rawDt);
 
     if (this.isSoftwareGl) {
       this.afterDraw(this.tick);
@@ -2458,8 +1740,38 @@ export class GraffitiSceneEngine {
     }
   };
 
+  /** Si el equipo no da, baja de a un escalón: primero los píxeles, después el brillo. */
+  private cuidaElRitmo(dt: number) {
+    if (this.isSoftwareGl || document.hidden || dt > 0.5) return;
+    this.lentos = dt > 0.034 ? this.lentos + dt : Math.max(0, this.lentos - dt * 2);
+    if (this.lentos < 2.5) return;
+    this.lentos = 0;
+    if (this.renderer.getPixelRatio() > 1) this.renderer.setPixelRatio(1);
+    else if (this.composer) {
+      this.composer.dispose();
+      this.composer = null;
+    }
+    this.onResize();
+  }
+
+  /** En las obras 3D la mira se acuesta en la superficie. */
+  private poseReticula(g: THREE.Group, m: Mira | null) {
+    if (!this.taller.en3D || !m) return void g.quaternion.identity();
+    g.position.copy(g === this.reticleGroup ? this.smoothHitPos : this.secondarySmoothHit).addScaledVector(m.normal, 0.05);
+    g.quaternion.slerp(_qr.setFromUnitVectors(_z, m.normal), 0.4);
+    g.visible = !this.orbitMode && !this.enCine;
+  }
+
+  /** La lata va entre el ojo y la pared, abajo y a un lado, para no tapar lo que se pinta. */
+  private sitioDeLata(hit: THREE.Vector3, lado: 1 | -1, sale: THREE.Vector3) {
+    const k = THREE.MathUtils.clamp(this.camera.position.distanceTo(hit) / 24, 0.45, 1.3);
+    sale.set(1.35 * lado * k, -1.9 * k, 0).applyQuaternion(this.camera.quaternion).add(hit);
+    sale.addScaledVector(_dir.subVectors(this.camera.position, hit).normalize(), 3.4 * k);
+  }
+
   public dispose() {
     this.disposed = true;
+    window.clearTimeout(this.guardaMuroEn);
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
 
@@ -2478,14 +1790,9 @@ export class GraffitiSceneEngine {
     this.neonBloomMat.dispose();
     this.spraySpriteTex.dispose();
     this.stencilPreviewTex.dispose();
-    this.shaderFloorMat.dispose();
-    this.energyDomeMat.dispose();
-    this.fresnelShellMat.dispose();
-    this.guildDisposables.forEach((fn) => fn());
-    this.guildDisposables = [];
-    Object.values(this.paintableAssets).forEach((inst) => inst?.dispose());
-    this.paintableAssets = {};
-    this.activeAssetHitMeshes = [];
+    this.taller.destruye();
+    this.lugares.suelta();
+    this.composer?.dispose();
     Object.values(this.wallTextures).forEach((t) => {
       t?.albedo.dispose();
       t?.bump?.dispose();

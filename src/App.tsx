@@ -1,16 +1,8 @@
-import React from 'react';
-import { DesktopStudio } from './components/DesktopStudio';
-import { MobileController } from './components/MobileController';
+import { lazy, Suspense } from 'react';
 
-export function App() {
-  const params = new URLSearchParams(window.location.search);
-  const hostId = params.get('host');
+// El teléfono no baja el motor 3D, y la pantalla grande no baja el mando.
+const Estudio = lazy(() => import('./ui/Estudio'));
+const Mando = lazy(() => import('./ui/Mando'));
+const host = new URLSearchParams(location.search).get('host');
 
-  if (hostId) {
-    return <MobileController hostId={hostId} />;
-  }
-
-  return <DesktopStudio />;
-}
-
-export default App;
+export const App = () => <Suspense fallback={null}>{host ? <Mando host={host} /> : <Estudio />}</Suspense>;

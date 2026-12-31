@@ -1,0 +1,48 @@
+# SGX-Rffiti
+
+Estudio de graffiti en 3D de [Spatialgineers](https://spatialgineers.com), en Puerto Rico. Se pintan las 469 piezas del SGX Almacén (caretas de vejigante, garitas, coquíes, piraguas), un muro o el aire. Se pinta con el dedo o el mouse, con el teléfono de lata, o con las manos frente a la cámara.
+
+```bash
+npm install
+npm run dev      # http://localhost:3000
+npm test
+npm run build    # revisa tipos y deja la app en dist/
+```
+
+## Qué hace
+
+- **Pieza:** cualquiera del Almacén, los seis pilares, la lata, o un `.glb` / `.obj` tuyo. `?pieza=coqui` abre una directo.
+- **Muro:** 17 superficies, seis de ellas de Puerto Rico (encalado, casa criolla, zinc, muralla, adoquín).
+- **Aire:** trazos que flotan.
+- **Lata:** seis válvulas, presión que baja y se recupera agitando, goteo que corre por la forma de la pieza, plantillas que se proyectan, simetría.
+- **Lugares:** El monte, Viejo San Juan, el batey, Guild Hall, galería, túnel, azotea y hangar.
+- **Teléfono:** escanea el código y el teléfono es la lata (giroscopio o dedo) o la paleta.
+- **Manos:** hasta dos, por la cámara. El video no sale del equipo.
+- **SGX Pass:** nueve misiones, 460 XP. Sin entrar, quedan guardadas en el navegador y se cobran al entrar.
+- Cada obra se guarda sola en el navegador. Hay time-lapse y foto con marco SGX.
+
+Atajos: `B` pinta, `V` mueve, `R` centra, `Z` / `⇧Z` deshace y rehace, `←` `→` giran la pieza, `L` fija la plantilla, `[` `]` la rotan, `H` esconde los controles.
+
+## Mapa
+
+| Carpeta | Qué hay |
+| --- | --- |
+| `src/engine` | La escena (`graffitiScene.ts`), lo que se pinta en 3D (`taller3d.ts`), el muro (`sprayCanvasEngine.ts`) y el sonido |
+| `src/pintura` | El spray: cada partícula es un rayo contra la malla. Trazos, historial, plantillas, material |
+| `src/almacen` | La lista en vivo del Almacén, cómo se carga una pieza y dónde se guardan las obras (IndexedDB) |
+| `src/escena` | Los ocho lugares |
+| `src/estudio` | El estado y las acciones. Consola, teclado, gestos y teléfono llaman a lo mismo |
+| `src/ui` | La consola (`Estudio.tsx`), el mando del teléfono (`Mando.tsx`) y los paneles que comparten |
+| `src/pase` | SGX Pass. `pase-sgx.mjs` es copia del módulo del Summit: no se edita aquí |
+
+`src/consola.css` es la consola compartida de las apps del estudio: tampoco se edita aquí. Lo propio va en `src/rffiti.css`.
+
+## Herramientas
+
+- `node herramientas/copia-almacen.mjs` renueva la copia de la lista del Almacén que se usa sin conexión.
+- `node herramientas/minis.cjs` vuelve a sacar las miniaturas de `public/mini` (necesita Playwright y `npm run dev`).
+- Para probar el teléfono sin el servicio público de PeerJS: levanta un servidor `peer` y corre con `VITE_PEER_HOST=localhost VITE_PEER_PORT=9000`.
+
+## Publicar
+
+`.github/workflows/deploy.yml` prueba, compila y publica en GitHub Pages lo que llegue a `main`. En Settings → Pages, Source tiene que ser **GitHub Actions**. Para que el SGX Pass deje entrar, el dominio debe estar autorizado en Firebase Authentication y el Summit debe tener publicada la regla `graffiti_quest`.

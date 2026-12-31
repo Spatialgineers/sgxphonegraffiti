@@ -13,6 +13,8 @@ export interface WallTextureSet {
 }
 
 interface ExternalWallSource {
+  /** Normal en x, normal en y y relieve, uno debajo del otro. */
+  planosUrl?: string;
   albedoUrl: string;
   normalUrl?: string;
   bumpUrl?: string;
@@ -24,7 +26,26 @@ interface ExternalWallSource {
   tintHex?: string;
 }
 
+/** Los materiales de Puerto Rico de SGX Tile Lab: color, aspereza, y un tercer dibujo con la normal y el relieve en grises. */
+const MATERIAL_PR = 'https://cdn.spatialgineers.com/Apps/sgxstory/texturas/materiales/1024';
+const pr = (id: string, metros: number, roughness: number, tintHex?: string): ExternalWallSource => ({
+  albedoUrl: `${MATERIAL_PR}/${id}_c.webp`,
+  planosUrl: `${MATERIAL_PR}/${id}_p.webp`,
+  roughnessUrl: `${MATERIAL_PR}/${id}_r.webp`,
+  repeatX: 28 / metros,
+  repeatY: 14 / metros,
+  roughness,
+  metalness: 0.04,
+  tintHex,
+});
+
 const EXTERNAL_WALL_SOURCES: Partial<Record<WallPreset, ExternalWallSource>> = {
+  pr_encalado: pr('encalado', 14, 0.92, '#f0a99c'),
+  pr_roto: pr('encalado-roto', 14, 0.94, '#e9bd6a'),
+  pr_madera: pr('madera-pintada', 9.33, 0.8, '#8fc7b4'),
+  pr_zinc: pr('zinc-pintado', 9.33, 0.6, '#9cc4dc'),
+  pr_muralla: pr('muralla', 9.33, 0.95),
+  pr_adoquin: pr('adoquin', 4.67, 0.7),
   // Real Poly Haven 1k CC0 PBR Textures (CORS-enabled dl.polyhaven.org)
   ph_brick: {
     albedoUrl: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brick_wall_001/brick_wall_001_diffuse_1k.jpg',
@@ -64,8 +85,8 @@ const EXTERNAL_WALL_SOURCES: Partial<Record<WallPreset, ExternalWallSource>> = {
   },
   // Official Spatialgineers SGX MCP Textures (bundled same-origin from summit.spatialgineers.com/mcp)
   sgx_circuit: {
-    albedoUrl: '/textures/sgx/circuito-futurista.png',
-    bumpUrl: '/textures/sgx/etch-circuito.png',
+    albedoUrl: `${import.meta.env.BASE_URL}textures/sgx/circuito-futurista.png`,
+    bumpUrl: `${import.meta.env.BASE_URL}textures/sgx/etch-circuito.png`,
     repeatX: 4,
     repeatY: 2,
     roughness: 0.42,
@@ -73,8 +94,8 @@ const EXTERNAL_WALL_SOURCES: Partial<Record<WallPreset, ExternalWallSource>> = {
     tintHex: '#d8eeff',
   },
   sgx_pillars: {
-    albedoUrl: '/textures/sgx/los-seis-pilares.png',
-    bumpUrl: '/textures/sgx/etch-escudo-hex.png',
+    albedoUrl: `${import.meta.env.BASE_URL}textures/sgx/los-seis-pilares.png`,
+    bumpUrl: `${import.meta.env.BASE_URL}textures/sgx/etch-escudo-hex.png`,
     repeatX: 2,
     repeatY: 1,
     roughness: 0.52,
@@ -82,8 +103,8 @@ const EXTERNAL_WALL_SOURCES: Partial<Record<WallPreset, ExternalWallSource>> = {
     tintHex: '#f4f7fb',
   },
   sgx_gears: {
-    albedoUrl: '/textures/sgx/engranajes-sgx.png',
-    bumpUrl: '/textures/sgx/etch-engranajes.png',
+    albedoUrl: `${import.meta.env.BASE_URL}textures/sgx/engranajes-sgx.png`,
+    bumpUrl: `${import.meta.env.BASE_URL}textures/sgx/etch-engranajes.png`,
     repeatX: 4,
     repeatY: 2,
     roughness: 0.4,
@@ -91,8 +112,8 @@ const EXTERNAL_WALL_SOURCES: Partial<Record<WallPreset, ExternalWallSource>> = {
     tintHex: '#e6ecf5',
   },
   sgx_holodeck: {
-    albedoUrl: '/textures/sgx/reticula-holodeck.png',
-    bumpUrl: '/textures/sgx/etch-escudo-hex.png',
+    albedoUrl: `${import.meta.env.BASE_URL}textures/sgx/reticula-holodeck.png`,
+    bumpUrl: `${import.meta.env.BASE_URL}textures/sgx/etch-escudo-hex.png`,
     repeatX: 4,
     repeatY: 2,
     roughness: 0.36,
@@ -100,8 +121,8 @@ const EXTERNAL_WALL_SOURCES: Partial<Record<WallPreset, ExternalWallSource>> = {
     tintHex: '#dff8ff',
   },
   sgx_energy_net: {
-    albedoUrl: '/textures/sgx/red-de-energia-sgx.png',
-    bumpUrl: '/textures/sgx/etch-circuito.png',
+    albedoUrl: `${import.meta.env.BASE_URL}textures/sgx/red-de-energia-sgx.png`,
+    bumpUrl: `${import.meta.env.BASE_URL}textures/sgx/etch-circuito.png`,
     repeatX: 4,
     repeatY: 2,
     roughness: 0.38,
@@ -400,6 +421,31 @@ function buildCompositedSgxWallTexture(
   return tex;
 }
 
+/** Arma el mapa de normales con los dos primeros grises. */
+async function normalDePlanos(src: ExternalWallSource, aniso: number): Promise<THREE.Texture | null> {
+  const img = await loadHtmlImage(src.planosUrl!);
+  if (!img) return null;
+  const w = img.naturalWidth;
+  const h = Math.floor(img.naturalHeight / 3);
+  const [c, ctx] = createOffscreen(w, h * 2);
+  ctx.drawImage(img, 0, 0);
+  const g = ctx.getImageData(0, 0, w, h * 2).data;
+  const n = ctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const x = g[i * 4];
+    const y = g[(i + w * h) * 4];
+    n.data[i * 4] = x;
+    n.data[i * 4 + 1] = y;
+    n.data[i * 4 + 2] = 127.5 + 127.5 * Math.sqrt(Math.max(0, 1 - (x / 127.5 - 1) ** 2 - (y / 127.5 - 1) ** 2));
+    n.data[i * 4 + 3] = 255;
+  }
+  c.height = h;
+  ctx.putImageData(n, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  configureTiledTexture(tex, src.repeatX, src.repeatY, aniso, false);
+  return tex;
+}
+
 /**
  * Asynchronously upgrades a WallTextureSet with real Poly Haven 1k PBR maps
  * or official Spatialgineers SGX MCP circuit/pillar/gear textures.
@@ -466,7 +512,7 @@ export function loadExternalWallTextureSet(
 
   Promise.all([
     loadTex(src.albedoUrl, true),
-    src.normalUrl ? loadTex(src.normalUrl, false) : Promise.resolve(null),
+    src.planosUrl ? normalDePlanos(src, maxAnisotropy) : src.normalUrl ? loadTex(src.normalUrl, false) : Promise.resolve(null),
     src.bumpUrl ? loadTex(src.bumpUrl, false) : Promise.resolve(null),
     src.roughnessUrl ? loadTex(src.roughnessUrl, false) : Promise.resolve(null),
   ]).then(([albedo, normal, bump, roughnessMap]) => {
@@ -597,7 +643,7 @@ export function traceLocalStencilPath(
 /**
  * Generates a translucent HUD projection texture for the active stencil (including custom tag text!).
  * - Unlocked: Cyan (#00DDFF) dashed guide moving with aim
- * - Locked (FIJADO): Solid SGX Yellow (#FDCC0D) frame + "FIJADO EN MURO" badge
+ * - Locked (FIJADO): Solid SGX Yellow (#FDCC0D) frame
  */
 export function renderStencilPreviewCanvas(
   canvas: HTMLCanvasElement,
@@ -639,20 +685,10 @@ export function renderStencilPreviewCanvas(
   ctx.moveTo(bx - bl, by); ctx.lineTo(bx, by); ctx.lineTo(bx, by - bl);
   ctx.stroke();
 
-  if (locked) {
-    ctx.fillStyle = '#FDCC0D';
-    ctx.fillRect(-74, -by - 12, 148, 22);
-    ctx.fillStyle = '#050505';
-    ctx.font = '700 13px "Chakra Petch", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('PLANTILLA FIJADA', 0, -by - 1);
-  }
-
   if (stencil === 'custom_tag') {
     const label = (customTagText || 'SGX').trim().slice(0, 10).toUpperCase() || 'SGX';
-    const fontSize = Math.min(110, Math.floor((w * 0.8) / Math.max(2.5, label.length * 0.68)));
-    ctx.font = `900 ${fontSize}px "Orbitron", "Chakra Petch", sans-serif`;
+    ctx.font = '700 100px "SGX Volt Title", Orbitron, sans-serif';
+    ctx.font = `700 ${Math.min(150, (72 * w) / ctx.measureText(label).width)}px "SGX Volt Title", Orbitron, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = primaryFill;

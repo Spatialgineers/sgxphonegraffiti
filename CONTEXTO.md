@@ -1,10 +1,14 @@
 # sgxphonegraffiti - Contexto
 
 ## Que hace esta app
-"SGX Spatial Graffiti": estudio de graffiti 3D en realidad aumentada asistido por el telefono. El usuario pinta en el espacio usando el telefono como lata de spray (con su IMU como control de movimiento), sigue su mano en AR con la camara o usa el telefono como selector de pintura en vivo. App React + TypeScript + Vite nacida en AI Studio; el motor vive en src/ (engine, components, hooks, types).
+"SGX-Rffiti": estudio de graffiti en 3D. Se pintan las piezas del SGX Almacen, un muro o el aire, con el dedo, con el telefono de lata (giroscopio) o con las manos frente a la camara. App React + TypeScript + Vite + three. Nacio en AI Studio; en diciembre de 2026 se rehizo el motor de pintura, los lugares y la interfaz completa. El detalle esta en README.md.
 
 ## Estado SGX
-Repo marcado final en el triage del 8 de diciembre de 2026; sin intervencion de la campana de actualizacion. Documentado el 9 de diciembre de 2026 por orden del dueno. GitHub Pages: https://spatialgineers.github.io/sgxphonegraffiti/
+En el triage del 8 de diciembre de 2026 se marco final. El dueno lo reabrio el 31 de diciembre de 2026 y lo puso como repo de referencia del proyecto de graffiti (sgxgraffiti queda archivado). GitHub Pages: https://spatialgineers.github.io/sgxphonegraffiti/
+
+## Ecosistema
+- SGX Almacen: lista en vivo y modelos de https://almacen.spatialgineers.com
+- SGX Pass: app `graffiti`, categoria `graffiti_quest` en las reglas del Summit, nueve misiones y 460 XP.
 
 ## Sistema
-Linea de diseno: SGX Design System v2026.10 (MCP de Spatialgineers). Este documento se actualiza si el repo recibe cambios futuros.
+Linea de diseno: SGX Design System v2026.10 (MCP de Spatialgineers), con la consola compartida (`src/consola.css`). Este documento se actualiza si el repo recibe cambios futuros.

@@ -226,6 +226,28 @@ export class AerosolAudioEngine {
     });
   }
 
+  /** Co, y después quí: la primera nota baja y corta, la segunda sube. Suena al cumplir una misión. */
+  public playCoqui() {
+    if (this.isMuted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    for (const [de, a, t, dura] of [[1180, 1200, 0.02, 0.1], [1950, 2450, 0.18, 0.17]]) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      const t0 = ctx.currentTime + t;
+      osc.frequency.setValueAtTime(de, t0);
+      osc.frequency.exponentialRampToValueAtTime(a, t0 + dura);
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(0.09, t0 + 0.012);
+      g.gain.setValueAtTime(0.09, t0 + dura * 0.7);
+      g.gain.linearRampToValueAtTime(0, t0 + dura);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dura + 0.02);
+    }
+  }
+
   /** Rising telemetry sweep when changing 3D Stage or Lighting Mood (transición family) */
   public playTransition() {
     if (this.isMuted) return;

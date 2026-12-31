@@ -11,6 +11,12 @@ export type StencilType =
   | 'custom_tag';
 
 export type WallPreset =
+  | 'pr_encalado'
+  | 'pr_roto'
+  | 'pr_madera'
+  | 'pr_zinc'
+  | 'pr_muralla'
+  | 'pr_adoquin'
   | 'concrete'
   | 'ph_brick'
   | 'ph_shutter'
@@ -25,6 +31,9 @@ export type WallPreset =
   | 'ar_live';
 
 export type StagePreset =
+  | 'monte'
+  | 'viejo_san_juan'
+  | 'batey'
   | 'guild_hall'
   | 'gallery'
   | 'subway_tunnel'
@@ -46,9 +55,13 @@ export type PaintableAssetId =
   | 'synthesize'
   | 'sgx_icon'
   | 'spray_can'
-  | 'custom_model';
+  | 'custom_model'
+  /** Una pieza del SGX Almacén, por su id: a:careta-vejigante. */
+  | `a:${string}`;
 
-export type AssetSurfaceFinish = 'sgx_metal' | 'clay_primer' | 'chrome';
+export const esDelAlmacen = (id: PaintableAssetId): id is `a:${string}` => id.startsWith('a:');
+
+export type AssetSurfaceFinish = 'original' | 'encalado' | 'sgx_metal' | 'clay_primer' | 'chrome';
 
 export type InputSource = 'mouse' | 'hand_ar' | 'phone_can';
 
@@ -145,7 +158,7 @@ export interface WallSpec {
   id: WallPreset;
   label: string;
   shortLabel: string;
-  sourceTag: 'PROCEDURAL' | 'POLY HAVEN' | 'SGX MCP' | 'AR';
+  sourceTag: 'PUERTO RICO' | 'PROCEDURAL' | 'POLY HAVEN' | 'SGX MCP' | 'AR';
 }
 
 export interface StageSpec {
@@ -317,6 +330,12 @@ export const STENCIL_LIST: StencilSpec[] = [
 ];
 
 export const WALL_LIST: WallSpec[] = [
+  { id: 'pr_encalado', label: 'Encalado de San Juan', shortLabel: 'ENCALADO', sourceTag: 'PUERTO RICO' },
+  { id: 'pr_roto', label: 'Encalado viejo', shortLabel: 'ENCALADO VIEJO', sourceTag: 'PUERTO RICO' },
+  { id: 'pr_madera', label: 'Casa criolla', shortLabel: 'CASA CRIOLLA', sourceTag: 'PUERTO RICO' },
+  { id: 'pr_zinc', label: 'Zinc pintado', shortLabel: 'ZINC', sourceTag: 'PUERTO RICO' },
+  { id: 'pr_muralla', label: 'Muralla del Morro', shortLabel: 'MURALLA', sourceTag: 'PUERTO RICO' },
+  { id: 'pr_adoquin', label: 'Adoquín azul', shortLabel: 'ADOQUÍN', sourceTag: 'PUERTO RICO' },
   { id: 'concrete', label: 'Hormigón Urbano', shortLabel: 'HORMIGÓN', sourceTag: 'PROCEDURAL' },
   { id: 'ph_brick', label: 'Ladrillo PBR (Poly Haven)', shortLabel: 'LADRILLO', sourceTag: 'POLY HAVEN' },
   { id: 'ph_shutter', label: 'Persiana Urbana (Poly Haven)', shortLabel: 'PERSIANA', sourceTag: 'POLY HAVEN' },
@@ -343,6 +362,9 @@ export const PAINTABLE_ASSET_LIST: PaintableAssetSpec[] = [
 ];
 
 export const STAGE_LIST: StageSpec[] = [
+  { id: 'monte', label: 'El monte', shortLabel: 'EL MONTE', subtitle: 'La cordillera de noche, con bohío, plátanos y palmas reales' },
+  { id: 'viejo_san_juan', label: 'Viejo San Juan', shortLabel: 'VIEJO SAN JUAN', subtitle: 'La garita, los balcones y el mar al fondo' },
+  { id: 'batey', label: 'Solo el batey', shortLabel: 'BATEY', subtitle: 'El piso de hexágonos y nada más' },
   {
     id: 'guild_hall',
     label: 'SGX Guild Hall',
@@ -427,8 +449,8 @@ export const GESTURE_PRESETS: { id: string; label: string; bindings: GestureBind
 ];
 
 export const DEFAULT_SPRAY_SETTINGS: SpraySettings = {
-  color: '#FDCC0D',
-  secondaryColor: '#00DDFF',
+  color: '#00DDFF',
+  secondaryColor: '#FDCC0D',
   dualHandDifferentColor: true,
   twoHandMode: 'dual_spray',
   capType: 'fat',
@@ -445,17 +467,20 @@ export const DEFAULT_SPRAY_SETTINGS: SpraySettings = {
   stencilAnchorV: 0.5,
   customTagText: 'SGX',
   symmetry: 'off',
-  wallPreset: 'concrete',
-  stagePreset: 'guild_hall',
-  lightingMood: 'gallery',
-  canvasMode: 'wall',
-  assetId: 'stage',
+  wallPreset: 'pr_encalado',
+  stagePreset: 'monte',
+  lightingMood: 'summit',
+  canvasMode: 'asset3d',
+  assetId: 'a:careta-vejigante',
   assetRotationY: 0,
   assetAutoRotate: false,
-  assetFinish: 'sgx_metal',
-  assetWireframe: true,
+  assetFinish: 'original',
+  assetWireframe: false,
   exportSeal: true,
 };
+
+export const ACCIONES = ['undo', 'redo', 'clear', 'shake', 'export', 'toggle_ar', 'replay', 'load_demo', 'toggle_stencil_lock', 'center_stencil', 'reset_view'] as const;
+export type Accion = (typeof ACCIONES)[number];
 
 export type PeerMessage =
   | { type: 'state'; state: Partial<SpraySettings> }
@@ -469,23 +494,15 @@ export type PeerMessage =
       isSpraying: boolean;
       pressureMod?: number;
     }
-  | {
-      type: 'action';
-      action:
-        | 'undo'
-        | 'redo'
-        | 'clear'
-        | 'shake'
-        | 'export'
-        | 'toggle_ar'
-        | 'replay'
-        | 'load_demo'
-        | 'toggle_stencil_lock';
-    }
+  /** El dedo en el teléfono, de −1 a 1 en la vista. */
+  | { type: 'pad'; x: number; y: number; isSpraying: boolean }
+  | { type: 'action'; action: Accion }
   | {
       type: 'host_sync';
       state: SpraySettings;
       activeInput: InputSource;
       strokeCount: number;
       canPressure: number;
+      replaying: boolean;
+      manos: boolean;
     };
