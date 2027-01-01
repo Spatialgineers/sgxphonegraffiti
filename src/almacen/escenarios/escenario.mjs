@@ -1,4 +1,4 @@
-// Escenarios del SGX Almacén, compilado de sgxalmacen (rama desarrollo, motor/escenarios, 6233e69). No se edita aquí: node herramientas/trae-escenarios.mjs ../sgxalmacen
+// Escenarios del SGX Almacén, compilado de sgxalmacen (rama desarrollo, motor/escenarios, 6233e69). No se edita a mano: node herramientas/trae-escenarios.mjs ../sgxalmacen
 import*as e from"three";var Q=`
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 uniform vec3 uSol, uSolC, uNiebla, uOjo, uAmb[6]; uniform float uNieblaK, uNieblaZ, uCieloT, uT; uniform sampler2D uCielo;

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
+import { abreFirebase } from '../firebase';
 import { getT } from '../i18n';
-import { insiste } from '../insiste';
 import { logros, MISIONES, type Bitacora, type MisionId, type TrazoHecho } from './misiones';
 import { BASE_SUMMIT, creaPase, type EstadoPase } from './pase-sgx.mjs';
 
@@ -39,7 +39,7 @@ let nube: Promise<Nube> | null = null;
 
 export function abreNube(): Promise<Nube> {
   nube ??= (async () => {
-    const [{ app, auth: a }, authMod, fs] = await insiste(() => Promise.all([import('../firebase'), import('firebase/auth'), import('firebase/firestore/lite')]));
+    const { app, auth, cuenta: a, fs } = await abreFirebase();
     const pase = creaPase({
       fs,
       db: fs.getFirestore(app, BASE_SUMMIT),
@@ -48,7 +48,7 @@ export function abreNube(): Promise<Nube> {
       alCambiar: (estado, { pagado }) =>
         usePase.setState((s) => ({ estado, falla: '', gano: pagado ? { n: pagado, vez: s.gano.vez + 1 } : s.gano })),
     });
-    authMod.onAuthStateChanged(a, (u) => {
+    auth.onAuthStateChanged(a, (u) => {
       pon(ENTRO, { si: !!u });
       void pase.de(u);
     });
@@ -56,14 +56,14 @@ export function abreNube(): Promise<Nube> {
       pase,
       entra: async () => {
         try {
-          await authMod.signInWithPopup(a, new authMod.GoogleAuthProvider());
+          await auth.signInWithPopup(a, new auth.GoogleAuthProvider());
         } catch (e) {
           const code = (e as { code?: string }).code ?? '';
           if (/popup-closed|cancelled-popup/.test(code)) return;
           usePase.setState({ falla: /unauthorized-domain/.test(code) ? getT().paseDominio : getT().paseFalla });
         }
       },
-      sale: () => authMod.signOut(a),
+      sale: () => auth.signOut(a),
     };
   })().catch((e) => {
     nube = null; // se vuelve a intentar en el próximo toque

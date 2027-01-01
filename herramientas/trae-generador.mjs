@@ -42,7 +42,7 @@ export function creaGenerador({ ren, D, lector, obrero }) {
 }`;
 const compila = async (contents) =>
   (await build({ stdin: { contents, resolveDir: dir, loader: 'js' }, bundle: true, format: 'esm', external: ['three'], minify: true, target: 'es2022', charset: 'utf8', legalComments: 'none', write: false })).outputFiles[0].text;
-const nota = `de sgxalmacen (rama desarrollo, motor/caretas y motor/cemies, ${git('rev-parse', '--short', rama).trim()}). No se edita aquí: node herramientas/trae-generador.mjs ../sgxalmacen\n`;
+const nota = `de sgxalmacen (rama desarrollo, motor/caretas y motor/cemies, ${git('rev-parse', '--short', rama).trim()}). No se edita a mano: node herramientas/trae-generador.mjs ../sgxalmacen\n`;
 fs.mkdirSync('src/almacen/generador', { recursive: true });
 fs.writeFileSync('src/almacen/generador/generador.mjs', `// Generador de caretas y cemíes, compilado ${nota}${await compila(ENTRADA)}`);
 fs.writeFileSync('src/almacen/generador/obrero.mjs', `// El obrero que talla los cemíes en otro hilo, compilado ${nota}${await compila("import './motor/cemies/obrero.mjs';")}`);

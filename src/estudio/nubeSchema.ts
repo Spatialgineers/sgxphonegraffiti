@@ -1,5 +1,12 @@
+import { deAhora } from '../almacen/indice';
 import {
+  CAP_LIST,
   DEFAULT_SPRAY_SETTINGS,
+  LIGHTING_LIST,
+  STAGE_LIST,
+  STENCIL_LIST,
+  SYMMETRY_LIST,
+  WALL_LIST,
   type AssetSurfaceFinish,
   type CanvasMode,
   type CapType,
@@ -19,19 +26,14 @@ export const ASSET_ID_REGEX = /^(a:[a-z0-9-]{1,40}|story|showcase|spark|stage|sy
 export const PRESET_NAME_MAX = 40;
 export const MAX_PRESETS_FETCH = 25;
 
-export const CAP_TYPES: readonly CapType[] = ['skinny', 'fat', 'flare', 'calligraphy', 'chrome', 'neon_uv'];
-export const STENCILS: readonly StencilType[] = ['none', 'sgx_bolt', 'sgx_gear', 'sgx_seal', 'crown', 'arrow', 'target', 'custom_tag'];
-export const SYMMETRIES: readonly SymmetryMode[] = ['off', 'mirror_x', 'quad'];
-export const NON_AR_WALLS: readonly Exclude<WallPreset, 'ar_live'>[] = [
-  'pr_encalado', 'pr_roto', 'pr_madera', 'pr_zinc', 'pr_muralla', 'pr_adoquin',
-  'concrete', 'ph_brick', 'ph_shutter', 'ph_cracked', 'ph_container', 'subway',
-  'sgx_circuit', 'sgx_pillars', 'sgx_gears', 'sgx_holodeck', 'sgx_energy_net',
-];
-export const STAGE_PRESETS: readonly StagePreset[] = [
-  'monte', 'viejo_san_juan', 'batey', 'guild_hall',
-  'gallery', 'subway_tunnel', 'rooftop_skyline', 'sgx_hangar',
-];
-export const LIGHTING_MOODS: readonly LightingMood[] = ['gallery', 'night_neon', 'summit'];
+const ids = <T extends string>(l: readonly { id: string }[]) => l.map((x) => x.id) as T[];
+/* Salen de las mismas listas que la app. Las reglas y el blueprint las repiten, y una prueba avisa si se separan. */
+export const CAP_TYPES = ids<CapType>(CAP_LIST);
+export const STENCILS = ids<StencilType>(STENCIL_LIST);
+export const SYMMETRIES = ids<SymmetryMode>(SYMMETRY_LIST);
+export const NON_AR_WALLS = ids<Exclude<WallPreset, 'ar_live'>>(WALL_LIST).filter((w) => (w as string) !== 'ar_live');
+export const STAGE_PRESETS = ids<StagePreset>(STAGE_LIST);
+export const LIGHTING_MOODS = ids<LightingMood>(LIGHTING_LIST);
 export const CANVAS_MODES: readonly CanvasMode[] = ['wall', 'asset3d', 'spatial3d'];
 export const ASSET_FINISHES: readonly AssetSurfaceFinish[] = ['original', 'encalado', 'clay_primer', 'sgx_metal', 'chrome'];
 
@@ -66,7 +68,7 @@ export interface SavedPreset extends StudioFieldsPayload {
 export function sanitizaStudioFields(s: SpraySettings, ownerId: string): StudioFieldsPayload {
   const color = HEX_COLOR_REGEX.test(s.color) ? s.color.toUpperCase() : DEFAULT_SPRAY_SETTINGS.color.toUpperCase();
   const secondaryColor = HEX_COLOR_REGEX.test(s.secondaryColor) ? s.secondaryColor.toUpperCase() : DEFAULT_SPRAY_SETTINGS.secondaryColor.toUpperCase();
-  const assetId = ASSET_ID_REGEX.test(s.assetId) ? s.assetId : DEFAULT_SPRAY_SETTINGS.assetId;
+  const assetId = ASSET_ID_REGEX.test(s.assetId) ? ((s.assetId.startsWith('a:') ? `a:${deAhora(s.assetId.slice(2))}` : s.assetId) as PaintableAssetId) : DEFAULT_SPRAY_SETTINGS.assetId;
   return {
     ownerId,
     color,

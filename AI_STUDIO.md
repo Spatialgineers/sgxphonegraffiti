@@ -1,6 +1,6 @@
 # SGX-Rffiti en AI Studio
 
-GitHub `main` es la fuente de la verdad. AI Studio jala `main` y publica en Cloud Run. El código no se cambia en AI Studio y no se sube a GitHub desde ahí.
+GitHub `main` es la fuente de la verdad. AI Studio jala `main` y publica en Cloud Run. El código no se cambia en AI Studio y no se sube a GitHub desde ahí: el 1 de enero de 2027 un push desde AI Studio puso su copia vieja encima y deshizo tres entregas. Si se cambió algo allá, se dice, y se pasa al repo a mano.
 
 ## Publicar
 
@@ -13,8 +13,9 @@ GitHub `main` es la fuente de la verdad. AI Studio jala `main` y publica en Clou
 ## Lo que necesita
 
 - **Secretos:** ninguno. La app no usa Gemini, Claude ni otra llave.
-- **Base de datos:** ninguna propia. Las obras se guardan en el navegador de cada persona. El SGX Pass usa la del Summit, y sus reglas viven en `summitxr`. No hay reglas que publicar desde este repo.
-- **`firebase-applet-config.json`:** no hace falta. Si AI Studio lo crea, se deja.
+- **Base de datos:** la de esta app (`firestoreDatabaseId` en `firebase-applet-config.json`) guarda solo los presets y el último ajuste de quien entra con Google. Las obras siguen en el navegador de cada persona. El SGX Pass usa la base del Summit, y sus reglas viven en `summitxr`.
+- **Reglas:** `firestore.rules`, para la base de esta app. Cuando cambian, se publican en la consola de Firebase, escogiendo esa base y no otra. Llevan las mismas listas que la app (lugares, muros, plantillas): al añadir uno, `npm test` avisa si falta en las reglas o en `firebase-blueprint.json`. Hasta que se publican, un preset con un lugar nuevo no se guarda.
+- **`firebase-applet-config.json`:** lo crea AI Studio y no se cambia a mano.
 - **Cloud Run:** cualquier número de instancias. El servidor no guarda nada en memoria.
 - **Permisos de la vista previa:** cámara (`metadata.json`).
 

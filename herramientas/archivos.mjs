@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const LISTA = path.join(path.dirname(fileURLToPath(import.meta.url)), 'archivos.txt');
 
 export function archivos(raiz) {
-  const sale = ['index.html', 'server.js', 'server.ts'];
+  const sale = ['firebase-applet-config.json', 'index.html', 'server.js', 'server.ts'];
   const anda = (dir) => {
     for (const e of fs.readdirSync(path.join(raiz, dir), { withFileTypes: true })) {
       if (/\.test\.ts$|^\.DS_Store$/.test(e.name)) continue;

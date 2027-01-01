@@ -57,8 +57,8 @@ service cloud.firestore {
 
     function isValidStagePreset(v) {
       return v is string && v.size() <= 40 && v in [
-        'monte', 'viejo_san_juan', 'batey', 'guild_hall',
-        'gallery', 'subway_tunnel', 'rooftop_skyline', 'sgx_hangar'
+        'viejo-san-juan', 'el-barrio', 'la-muralla', 'el-batey', 'la-playa',
+        'montana', 'yucayeque', 'canaveral', 'la_plaza', 'guild_hall'
       ];
     }
 

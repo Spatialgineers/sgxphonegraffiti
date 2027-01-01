@@ -1,11 +1,13 @@
-import { Clapperboard, Cloud, Crosshair, Dices, FlipHorizontal2, LogOut, Pin, PinOff, Play, RotateCcw, RotateCw, Search, Square, Trash2, Upload, Vibrate, X } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
-import { useAlmacen } from '../almacen/almacen';
+import { Clapperboard, Cloud, Crosshair, Dices, FlipHorizontal2, LogOut, Pin, PinOff, Play, RotateCcw, RotateCw, Search, Sparkles, Square, Trash2, Upload, Vibrate, X } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { piezaDe, useAlmacen } from '../almacen/almacen';
+import { alAzar, esDeHighcoon, type Que } from '../almacen/azar';
 import { busca, fotoDe, GRUPOS, type GrupoId, type Pieza } from '../almacen/indice';
 import { alEscoger } from '../estudio/ajustes';
 import { subeModelo, useEstudio } from '../estudio/estudio';
-import { aplicaPreset, borraPreset, entraConGoogle, guardaPreset, PRESET_NAME_MAX, saleDeCuenta, useNube } from '../estudio/nube';
+import { aplicaPreset, borraPreset, guardaPreset, PRESET_NAME_MAX, useNube } from '../estudio/nube';
 import { nombreDe, useLang, useT } from '../i18n';
+import { abreNube, usePase } from '../pase/pase';
 import { PALETAS } from '../pintura/paletas';
 import {
   CAP_LIST, esDelAlmacen, LIGHTING_LIST, PAINTABLE_ASSET_LIST, SGX_PALETTE, STAGE_LIST, STENCIL_LIST, STREET_PALETTE, SYMMETRY_LIST, WALL_LIST,
@@ -87,7 +89,7 @@ function DelAlmacen() {
   const [tope, setTope] = useState(DE_A_CUANTAS);
   const L = useMemo(() => busca(piezas, texto, grupo), [piezas, texto, grupo]);
   const puestaId = esDelAlmacen(s.assetId) ? s.assetId.slice(2) : '';
-  const puesta = piezas.find((p) => p.id === puestaId);
+  const puesta = puestaId ? piezaDe(puestaId) : null;
   const abre = (p: Pieza) => pon(alEscoger(`a:${p.id}`));
   const capas: AssetSurfaceFinish[] = ['original', 'encalado', 'clay_primer', 'sgx_metal', 'chrome'];
 
@@ -110,11 +112,20 @@ function DelAlmacen() {
           {t.suerte}
         </button>
       </div>
+      <AlAzar />
       {puesta && (
         <div className="ahora">
           <b>{puesta.nombre}</b>
           {puesta.epoca && <span className="dato">{t.anos(...puesta.epoca)}</span>}
           <p lang="es">{puesta.nota}</p>
+          {esDeHighcoon(puesta.id) && (
+            <p>
+              {t.highcoon}{' '}
+              <a href="https://www.instagram.com/highcoonvibes/" target="_blank" rel="noreferrer">
+                @Highcoonvibes
+              </a>
+            </p>
+          )}
         </div>
       )}
       <div className="grupo">
@@ -151,6 +162,38 @@ function DelAlmacen() {
         <Interruptor label={t.lineas} checked={s.assetWireframe} onChange={(assetWireframe) => pon({ assetWireframe })} />
       </div>
     </>
+  );
+}
+
+/** El generador de Brawlrikua: cada toque, una careta o un cemí que no existía. */
+function AlAzar() {
+  const t = useT();
+  const { s, pon, remoto } = useMesa();
+  const azares = useEstudio((e) => e.azares);
+  const haciendo = useEstudio((e) => e.pieza === 'cargando') && !remoto;
+  const nueva = (que: Que) => pon(alEscoger(`a:${alAzar(que)}`));
+  return (
+    <div className="grupo">
+      <Cab>{t.azar}</Cab>
+      <div className="dos">
+        {(['careta', 'cemi'] as const).map((que) => (
+          <button key={que} type="button" className="cut op" disabled={haciendo} onClick={() => nueva(que)}>
+            <Sparkles className="ico" aria-hidden="true" />
+            {que === 'careta' ? t.azarCareta : t.azarCemi}
+          </button>
+        ))}
+      </div>
+      {!remoto && azares.length > 0 && (
+        <div className="tira" role="group" aria-label={t.azares}>
+          {azares.map((id) => (
+            <button key={id} type="button" className="cut op" aria-pressed={s.assetId === `a:${id}`} disabled={haciendo} onClick={() => pon(alEscoger(`a:${id}`))}>
+              {piezaDe(id)?.nombre}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="nota">{t.azarNota}</p>
+    </div>
   );
 }
 
@@ -392,7 +435,7 @@ export function PanelColor() {
 export function PanelEscena() {
   const t = useT();
   const { lang } = useLang();
-  const { s, pon, hace, enCine } = useMesa();
+  const { s, pon, hace, enCine, remoto } = useMesa();
   return (
     <>
       <div className="grupo">
@@ -419,7 +462,7 @@ export function PanelEscena() {
         </button>
       </div>
       <Interruptor label={t.sello} checked={s.exportSeal} onChange={(exportSeal) => pon({ exportSeal })} />
-      <NubePresets />
+      {!remoto && <NubePresets />}
     </>
   );
 }
@@ -427,10 +470,15 @@ export function PanelEscena() {
 function NubePresets() {
   const t = useT();
   const { user, presets, cargando, guardando, error } = useNube();
+  const falla = usePase((p) => p.falla);
   const [nombre, setNombre] = useState('');
   const verificado = !!user && !user.isAnonymous && user.emailVerified;
+  // Firebase se baja al abrir el panel: si se espera al toque, Safari no deja abrir la ventana de Google.
+  useEffect(() => void abreNube().catch(() => undefined), []);
+  const entra = () => void abreNube().then((n) => n.entra(), () => undefined);
+  const sale = () => void abreNube().then((n) => n.sale(), () => undefined);
 
-  const guardar = async (e: React.FormEvent) => {
+  const guardar = async (e: FormEvent) => {
     e.preventDefault();
     const ok = await guardaPreset(nombre).catch(() => false);
     if (ok) {
@@ -445,7 +493,7 @@ function NubePresets() {
       {!user ? (
         <>
           <p className="nota">{t.nubeNota}</p>
-          <button type="button" className="cut sec" onClick={() => void entraConGoogle()}>
+          <button type="button" className="cut sec" onClick={entra}>
             <Cloud className="ico" aria-hidden="true" />
             {t.nubeEntra}
           </button>
@@ -453,7 +501,7 @@ function NubePresets() {
       ) : !verificado ? (
         <>
           <p className="nota">{t.nubeVerifica}</p>
-          <button type="button" className="cut op ancho" onClick={() => void saleDeCuenta()}>
+          <button type="button" className="cut op ancho" onClick={sale}>
             <LogOut className="ico" aria-hidden="true" />
             {t.nubeSale}
           </button>
@@ -461,8 +509,8 @@ function NubePresets() {
       ) : (
         <>
           <div className="cuenta">
-            <span className="dato">{user.displayName || user.email}</span>
-            <button type="button" className="cut op" onClick={() => void saleDeCuenta()}>
+            <span className="dato">{user.displayName || t.nubeTu}</span>
+            <button type="button" className="cut op" onClick={sale}>
               <LogOut className="ico" aria-hidden="true" />
               {t.nubeSale}
             </button>
@@ -487,7 +535,7 @@ function NubePresets() {
           ) : (
             <div className="grupo">
               {presets.map((p) => (
-                <div className="pareja" key={p.id}>
+                <div className="pareja preset" key={p.id}>
                   <button type="button" className="cut op" onClick={() => aplicaPreset(p)}>
                     <i className="chapa" style={{ background: p.color }} />
                     <span>{p.name}</span>
@@ -508,8 +556,11 @@ function NubePresets() {
           )}
         </>
       )}
-      {error && <p className="nota">{error}</p>}
+      {(error || falla) && (
+        <p className="nota" role="alert">
+          {error || falla}
+        </p>
+      )}
     </div>
   );
 }
-

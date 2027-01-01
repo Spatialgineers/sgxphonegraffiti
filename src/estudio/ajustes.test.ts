@@ -15,7 +15,9 @@ describe('ajustes que llegan de afuera', () => {
     expect(limpia({ size: 99, pressure: -4, scatter: NaN })).toEqual({ size: 2.2, pressure: 0.15 });
   });
   it('acepta cualquier pieza del Almacén por su id', () => {
-    expect(limpia({ assetId: 'a:careta-vejigante' })).toEqual({ assetId: 'a:careta-vejigante' });
+    expect(limpia({ assetId: 'a:careta-gallo' })).toEqual({ assetId: 'a:careta-gallo' });
+    // lo guardado con una careta de las de antes abre la fina
+    expect(limpia({ assetId: 'a:careta-vejigante' })).toEqual({ assetId: 'a:careta-gallo' });
     expect(alEscoger('a:pava').assetFinish).toBe('original');
     expect(alEscoger('stage').assetFinish).toBe('sgx_metal');
   });

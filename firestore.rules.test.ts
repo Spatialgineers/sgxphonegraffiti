@@ -4,9 +4,12 @@ import {
   ASSET_ID_REGEX,
   HEX_COLOR_REGEX,
   ID_REGEX,
+  NON_AR_WALLS,
   PRESET_NAME_MAX,
   sanitizaNombrePreset,
   sanitizaStudioFields,
+  STAGE_PRESETS,
+  STENCILS,
 } from './src/estudio/nubeSchema';
 import { DEFAULT_SPRAY_SETTINGS } from './src/types/graffiti';
 
@@ -72,5 +75,22 @@ describe('firestore.rules hardened invariants', () => {
     expect(ID_REGEX.test('a/../../evil')).toBe(false);
     expect(ID_REGEX.test('x'.repeat(200))).toBe(false);
     expect(sanitizaNombrePreset('  Mi   Preset  '.repeat(10)).length).toBeLessThanOrEqual(PRESET_NAME_MAX);
+  });
+
+  it('las reglas y el blueprint llevan las mismas listas que la app', () => {
+    const deLaRegla = (f: string) => [...rules.slice(rules.indexOf(`function ${f}(`)).split('}')[0].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    for (const [f, campo, app] of [
+      ['isValidStagePreset', 'stagePreset', STAGE_PRESETS],
+      ['isValidWallPreset', 'wallPreset', NON_AR_WALLS],
+      ['isValidStencil', 'stencil', STENCILS],
+    ] as const) {
+      expect(deLaRegla(f).sort(), f).toEqual([...app].sort());
+      for (const e of ['StudioPrefs', 'SprayPreset']) expect([...blueprint.entities[e].properties[campo].enum].sort(), `${e}.${campo}`).toEqual([...app].sort());
+    }
+  });
+
+  it('una careta de las viejas se guarda como la fina que le toca', () => {
+    expect(sanitizaStudioFields({ ...DEFAULT_SPRAY_SETTINGS, assetId: 'a:careta-vejigante' }, 'x').assetId).toBe('a:careta-gallo');
+    expect(sanitizaStudioFields({ ...DEFAULT_SPRAY_SETTINGS, assetId: 'a:careta-azar-8231' }, 'x').assetId).toBe('a:careta-azar-8231');
   });
 });

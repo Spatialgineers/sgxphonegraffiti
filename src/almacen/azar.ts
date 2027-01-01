@@ -6,7 +6,7 @@ import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 /**
  * Caretas y cemíes al azar, del generador de Brawlrikua. La semilla va en el id
  * (careta-azar-8231) y con la misma sale siempre la misma: por eso se guarda su
- * pintura, viaja al teléfono y abre por enlace como cualquier otra pieza.
+ * pintura, viaja al teléfono, entra en un preset y abre por enlace como cualquier otra pieza.
  */
 export type Que = 'careta' | 'cemi';
 const MAX = 9999;

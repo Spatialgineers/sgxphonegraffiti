@@ -1,6 +1,8 @@
 import { Brush, Box, Camera, CircleHelp, Eye, FlipHorizontal2, Hand, Mountain, Move3d, Palette, Pin, PinOff, Redo2, RotateCcw, RotateCw, Scan, SprayCan, Trash2, Undo2, Vibrate, Volume2, VolumeX, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { abreAlmacen, useAlmacen } from '../almacen/almacen';
+import { leeAzar } from '../almacen/azar';
+import { deAhora } from '../almacen/indice';
 import { AerosolAudioEngine } from '../engine/audioEngine';
 import { GraffitiSceneEngine } from '../engine/graffitiScene';
 import { alEscoger } from '../estudio/ajustes';
@@ -20,9 +22,9 @@ import { avisa } from './toast';
 
 const PANELES: Record<PanelId, ComponentType> = { pieza: PanelPieza, lata: PanelLata, color: PanelColor, escena: PanelEscena, conecta: PanelConecta };
 
-/** Una pieza por enlace: ?pieza=careta-vejigante */
+/** Una pieza por enlace: ?pieza=careta-gallo */
 const pedida = new URLSearchParams(location.search).get('pieza');
-if (pedida && /^[a-z0-9-]{1,40}$/.test(pedida)) pon(alEscoger(`a:${pedida}`));
+if (pedida && /^[a-z0-9-]{1,40}$/.test(pedida)) pon(alEscoger(`a:${deAhora(pedida)}`));
 
 abrePase((m) => {
   avisa(`${getT().mision}: ${m[useLang.getState().lang]}`, { xp: m.xp });
@@ -91,6 +93,7 @@ function useMotor(hueco: React.RefObject<HTMLDivElement | null>) {
         avisa(getT().cineFin);
       },
       onPieza: (pieza) => cambia({ pieza }),
+      onSitio: (sitio) => cambia({ sitio }),
       onTrazo: alTrazo,
     });
     monta(motor, audio);
@@ -125,7 +128,7 @@ function useMotor(hueco: React.RefObject<HTMLDivElement | null>) {
 export default function Estudio() {
   const t = useT();
   const { lang } = useLang();
-  const { s, panel, sola, mueve, suena: conSonido, pieza, archivo, manos, manosEstado, visto } = useEstudio();
+  const { s, panel, sola, mueve, suena: conSonido, pieza, sitio, archivo, manos, manosEstado, visto } = useEstudio();
   const { canUndo, canRedo, strokeCount, isReplaying, canPressure } = useEstudio((e) => e.tele);
   useAlmacen((a) => a.piezas); // el nombre de la pieza llega con la lista
   const nombre = nombreDeObra(s, archivo);
@@ -166,6 +169,7 @@ export default function Estudio() {
         data-testid="sgx-studio"
         data-strokes={strokeCount}
         data-pieza={pieza}
+        data-sitio={sitio}
         data-cine={isReplaying}
         style={{ ['--tono' as string]: '#00ddff' }}
       >
@@ -206,7 +210,7 @@ export default function Estudio() {
             <canvas ref={visor} className="visor" data-ve={manos && manosEstado === 'listo'} width={320} height={240} aria-hidden="true" />
             {enPieza && pieza === 'cargando' && (
               <div className="cut cargando" role="status">
-                <span>{t.cargando}</span>
+                <span>{leeAzar(s.assetId.slice(2)) ? t.haciendo : t.cargando}</span>
                 <b>{nombre}</b>
                 <i className="barra" />
               </div>

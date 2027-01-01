@@ -15,5 +15,5 @@ const r = await build({ entryPoints: [path.join(dir, 'escenario.ts')], bundle: t
 fs.rmSync(dir, { recursive: true });
 fs.writeFileSync(
   'src/almacen/escenarios/escenario.mjs',
-  `// Escenarios del SGX Almacén, compilado de sgxalmacen (rama desarrollo, motor/escenarios, ${git('rev-parse', '--short', rama).trim()}). No se edita aquí: node herramientas/trae-escenarios.mjs ../sgxalmacen\n${r.outputFiles[0].text}`,
+  `// Escenarios del SGX Almacén, compilado de sgxalmacen (rama desarrollo, motor/escenarios, ${git('rev-parse', '--short', rama).trim()}). No se edita a mano: node herramientas/trae-escenarios.mjs ../sgxalmacen\n${r.outputFiles[0].text}`,
 );

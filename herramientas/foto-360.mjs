@@ -1,4 +1,4 @@
-// Así se tomaron La Plaza y el Guild Hall de public/lugares: se abre cada mundo con su propio motor, sin gente ni datos de nadie,
+// Cómo se tomaron La Plaza y el Guild Hall de public/lugares: se abre cada mundo con su propio motor, sin gente ni datos de nadie,
 // y se retrata desde un punto. Hall: (0, 2.4, 6). La Plaza: (-1.6, 2.6, 13.6). Cubo de 2048 y salida de 4096 × 2048 (y una de 2048 × 1024 para el celular), en WebP.
 // Una foto 360 de una escena de three: cubo en punto flotante → equirectangular, guardado en raíz con su tope (v² × tope).
 export function pano360(THREE, r, escena, en, { px = 2048, ancho = 4096, tope = 5, capas = [0, 3], cerca = .05, lejos = 400 } = {}) {

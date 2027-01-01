@@ -68,10 +68,7 @@
         },
         "stagePreset": {
           "type": "string",
-          "enum": [
-            "monte", "viejo_san_juan", "batey", "guild_hall",
-            "gallery", "subway_tunnel", "rooftop_skyline", "sgx_hangar"
-          ],
+          "enum": ["viejo-san-juan", "el-barrio", "la-muralla", "el-batey", "la-playa", "montana", "yucayeque", "canaveral", "la_plaza", "guild_hall"],
           "description": "Selected environment stage preset."
         },
         "lightingMood": {
@@ -201,10 +198,7 @@
         },
         "stagePreset": {
           "type": "string",
-          "enum": [
-            "monte", "viejo_san_juan", "batey", "guild_hall",
-            "gallery", "subway_tunnel", "rooftop_skyline", "sgx_hangar"
-          ],
+          "enum": ["viejo-san-juan", "el-barrio", "la-muralla", "el-batey", "la-playa", "montana", "yucayeque", "canaveral", "la_plaza", "guild_hall"],
           "description": "Selected environment stage preset."
         },
         "lightingMood": {

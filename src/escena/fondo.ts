@@ -1,3 +1,4 @@
+/* Lo que se ve detrás de la obra: un escenario del Almacén o uno de nuestros mundos en 360. */
 import * as THREE from 'three';
 import { GroundedSkybox } from 'three/addons/objects/GroundedSkybox.js';
 import { creaEscenarios } from '../almacen/escenarios/escenario.mjs';

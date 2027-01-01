@@ -1,3 +1,4 @@
+/** Los tipos del cargador de escenarios del Almacén. El código va compilado al lado. */
 import type * as T from 'three';
 
 type Trio = [number, number, number];

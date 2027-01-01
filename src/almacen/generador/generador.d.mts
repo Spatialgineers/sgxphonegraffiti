@@ -1,3 +1,4 @@
+/** Los tipos del generador de caretas y cemíes. El código va compilado al lado. */
 import type { WebGLRenderer } from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
