@@ -3,7 +3,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
 import { guardaMuro, traeMuro } from '../almacen/obras';
-import { esFondo, Fondo } from '../escena/fondo';
 import { Lugares, PISO } from '../escena/lugares';
 import { KEY_LIGHT } from '../pintura/material';
 import {
@@ -44,8 +43,6 @@ export interface GraffitiSceneCallbacks {
   onSprayAudio?: (active: boolean, settings: SpraySettings, pressureMod: number) => void;
   onReplayComplete?: () => void;
   onPieza?: (estado: EstadoPieza) => void;
-  /** Qué lugar se está viendo ya. */
-  onSitio?: (id: string) => void;
   /** Terminó un trazo: su color, cuánta pintura cayó y con qué se pintó. */
   onTrazo?: (t: { color: string; pintura: number; con: 'pointer' | 'externo'; dosManos: boolean }) => void;
 }
@@ -103,14 +100,6 @@ export class GraffitiSceneEngine {
   private neonBloomMat: THREE.MeshBasicMaterial;
   private wallMaterial: THREE.MeshStandardMaterial;
   private lugares = new Lugares();
-  private fondo!: Fondo;
-  /** Los reflejos de siempre, para cuando el sitio no trae los suyos. */
-  private estudio!: THREE.Texture;
-  private pasoFondo: RenderPass | null = null;
-  private pasoEscena: RenderPass | null = null;
-  private volviendo = false;
-  private pasoBrillo: EffectPass | null = null;
-  private pasoSimple: EffectPass | null = null;
   private taller!: Taller3D;
   private composer: EffectComposer | null = null;
   private bloom: BloomEffect | null = null;
@@ -257,7 +246,7 @@ export class GraffitiSceneEngine {
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.75));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -269,8 +258,7 @@ export class GraffitiSceneEngine {
     this.scene.fog = new THREE.FogExp2('#090b0f', 0.015);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.estudio = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environment = this.estudio;
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.55;
     pmrem.dispose();
 
@@ -391,18 +379,6 @@ export class GraffitiSceneEngine {
     this.wallGroup.add(frameAndLights);
 
     this.scene.add(this.lugares.grupo);
-    this.fondo = new Fondo(
-      PISO,
-      matchMedia('(pointer:coarse)').matches,
-      this.renderer,
-      () => this.ponAmbiente(),
-      () => {
-        // Sin conexión con el Almacén: el batey de siempre, que sale de código.
-        this.lugares.pon();
-        this.ponAmbiente();
-      },
-    );
-    this.scene.add(this.fondo.luces);
 
     // Center-Stage 3D Asset Turntable Rig for direct 3D Sculpture / Pillar / GLB / OBJ Spray Painting
     this.assetTurntableGroup.position.y = PISO;
@@ -539,18 +515,8 @@ export class GraffitiSceneEngine {
   private armaComposer() {
     this.bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.05, luminanceSmoothing: 0.25, intensity: 0.8, radius: 0.7 });
     this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: this.isSoftwareGl ? 0 : 4 });
-    this.pasoFondo = new RenderPass(this.fondo.escena, this.fondo.camara);
-    this.pasoEscena = new RenderPass(this.scene, this.camera);
-    this.composer.addPass(this.pasoFondo);
-    this.composer.addPass(this.pasoEscena);
-    const final = () => [new VignetteEffect({ offset: 0.22, darkness: 0.62 }), new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL })];
-    this.pasoBrillo = new EffectPass(this.camera, this.bloom, ...final());
-    // Sin brillo, para un equipo que no da.
-    this.pasoSimple = new EffectPass(this.camera, ...final());
-    this.pasoSimple.enabled = false;
-    this.composer.addPass(this.pasoSimple);
-    // El último es el que sale a la pantalla.
-    this.composer.addPass(this.pasoBrillo);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new EffectPass(this.camera, this.bloom, new VignetteEffect({ offset: 0.22, darkness: 0.62 }), new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL })));
   }
 
   private dibuja() {
@@ -558,73 +524,8 @@ export class GraffitiSceneEngine {
     else {
       // El compositor apaga el borrado automático del renderer: aquí hay que pedirlo.
       this.renderer.clear();
-      if (this.conFondo) this.renderer.render(this.fondo.escena, this.fondo.camara);
-      this.renderer.autoClear = false;
       this.renderer.render(this.scene, this.camera);
     }
-  }
-
-  /** El sitio está listo y se ve: ni en AR ni mientras baja. */
-  private get conFondo(): boolean {
-    return !!this.fondo?.activo && esFondo(this.settings.stagePreset) && this.settings.wallPreset !== 'ar_live';
-  }
-
-  /** Quién alumbra y qué se dibuja detrás: un escenario del Almacén con sus luces, o un lugar SGX con las nuestras. */
-  private ponAmbiente() {
-    const si = this.conFondo;
-    this.callbacks.onSitio?.(si ? this.fondo.id : (this.lugares.puesto ?? ''));
-    const isAR = this.settings.wallPreset === 'ar_live';
-    this.fondo.luces.visible = si;
-    for (const l of [this.hemiLight, this.keyLight, this.rimLight, this.warmSpot]) l.visible = !si;
-    if (si) this.lugares.quita();
-    this.lugares.grupo.visible = !isAR && !si && this.lugares.puesto !== null;
-    if (this.pasoFondo && this.pasoEscena) {
-      this.pasoFondo.enabled = si;
-      this.pasoEscena.clear = !si;
-    }
-    this.applyLightingMood(this.settings.lightingMood, isAR);
-    const pintura = this.taller.material.uniforms;
-    pintura.uKey.value = KEY_LIGHT;
-    this.scene.environment = (si && this.fondo.actual!.entorno) || this.estudio;
-    this.scene.environmentIntensity = si ? (this.fondo.actual!.entorno ? 0.8 : 0.35) : 0.55;
-    const b = this.bloom!;
-    if (si) {
-      this.fondo.alumbra(this.settings.lightingMood);
-      const p = this.fondo.paraLaPintura;
-      pintura.uKey.value = p.hacia;
-      pintura.uLuz.value = p.luz;
-      this.scene.background = null;
-      this.scene.fog = null;
-      const s = this.fondo.actual!;
-      b.luminanceMaterial.threshold = s.umbral;
-      b.intensity = s.brillo * (this.settings.lightingMood === 'night_neon' ? 1.6 : 1);
-    } else {
-      b.luminanceMaterial.threshold = 1.05;
-      b.intensity = this.settings.lightingMood === 'night_neon' ? 1.5 : this.settings.lightingMood === 'summit' ? 0.85 : 0.5;
-    }
-    this.controls.minPolarAngle = si ? Math.PI * 0.32 : 0;
-    this.controls.maxPolarAngle = Math.PI * (si ? 0.515 : 0.6);
-    this.controls.maxDistance = si ? 72 : 96;
-  }
-
-  /**
-   * Los escenarios se ven de frente. Cuando la vista llega al borde, el sitio se
-   * queda y sigue girando la obra: así se pinta por detrás sin salirse del cuadro.
-   */
-  private aguantaLaVista() {
-    if (!this.conFondo) return;
-    // De muy lejos, a las orillas de una 360 se les nota el doblez. En una pantalla de pie no salen en el cuadro.
-    if (this.fondo.actual!.entorno) this.controls.maxDistance = Math.min(72, 34 * Math.max(1, 1 / this.camera.aspect));
-    _v1.subVectors(this.camera.position, this.controls.target);
-    const az = Math.atan2(_v1.x, _v1.z);
-    const lente = Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect);
-    const tope = THREE.MathUtils.clamp(0.82 - lente, 0.16, 0.5);
-    const pasa = az - THREE.MathUtils.clamp(az, -tope, tope);
-    if (Math.abs(pasa) < 1e-5) return;
-    _v1.applyAxisAngle(_v2.set(0, 1, 0), -pasa);
-    this.camera.position.copy(this.controls.target).add(_v1);
-    this.camera.lookAt(this.controls.target);
-    this.taller.gira(-pasa);
   }
 
   private avisaTrazo(color: string, pintura: number) {
@@ -1019,7 +920,9 @@ export class GraffitiSceneEngine {
     }
 
     const isAR = next.wallPreset === 'ar_live';
-    if (esFondo(next.stagePreset)) void this.fondo.pon(next.stagePreset);
+    this.lugares.pon(next.stagePreset);
+    this.lugares.grupo.visible = !isAR;
+    if (this.bloom) this.bloom.intensity = next.lightingMood === 'night_neon' ? 1.5 : next.lightingMood === 'summit' ? 0.85 : 0.5;
     const enMuro = next.canvasMode === 'wall';
     this.wallGroup.visible = !isAR && enMuro;
     this.paintOverlayMesh.visible = enMuro;
@@ -1037,7 +940,7 @@ export class GraffitiSceneEngine {
     }
 
     if (wallChanged || stageChanged || moodChanged || modeChanged || capChanged) {
-      this.ponAmbiente();
+      this.applyLightingMood(next.lightingMood, isAR);
     }
 
     if (modeChanged) {
@@ -1061,8 +964,7 @@ export class GraffitiSceneEngine {
       const { x, y, z } = b?.medio ?? new THREE.Vector3(4.5, 5, 4.5);
       const centro = b?.centro.clone().add(this.assetTurntableGroup.position) ?? new THREE.Vector3(0, -1.6, 0);
       const d = Math.max((y * 1.18) / tanV, (Math.hypot(x, z * 0.45) * 1.16) / tanH) + z * 0.8;
-      const lado = this.conFondo ? 0.08 : 0.28;
-      return { pos: new THREE.Vector3(centro.x + d * lado, centro.y + d * 0.13, centro.z + d * 0.95), target: centro };
+      return { pos: new THREE.Vector3(centro.x + d * 0.28, centro.y + d * 0.13, centro.z + d * 0.95), target: centro };
     }
     const d = Math.max((WALL_H / 2 + 0.7) / tanV, (WALL_W / 2 + 0.7) / tanH) * (canvasMode === 'wall' ? 1 : 0.8);
     return { pos: new THREE.Vector3(0, 0.6, THREE.MathUtils.clamp(d, 16, 92)), target: new THREE.Vector3(0, 0, 0) };
@@ -1114,7 +1016,6 @@ export class GraffitiSceneEngine {
   }
 
   public resetCamera() {
-    this.volviendo = true;
     this.camaraLibre = false;
     this.syncCameraToViewport(false);
   }
@@ -1128,7 +1029,6 @@ export class GraffitiSceneEngine {
 
   public triggerFloorPulse(hexColor: string) {
     this.lugares.pulsa(hexColor);
-    this.fondo.pulsa();
   }
 
   public calibrateImu(alpha: number, beta: number, gamma: number) {
@@ -1826,18 +1726,6 @@ export class GraffitiSceneEngine {
       }
     }
     this.controls.update();
-    this.aguantaLaVista();
-    if (this.volviendo) {
-      this.taller.alFrente(1 - Math.exp(-7 * dt));
-      this.volviendo = this.isTransitioningCam;
-    }
-    if (this.conFondo) {
-      this.camera.updateMatrixWorld();
-      this.taller.tarima.updateWorldMatrix(true, false);
-      const enMuro = this.settings.canvasMode === 'wall';
-      this.fondo.ponBulto(enMuro ? this.wallMesh.geometry : this.taller.sombra);
-      this.fondo.mueve(dt, this.camera, enMuro ? this.wallMesh.matrixWorld : this.taller.tarima.matrixWorld);
-    }
 
     // 5. Render Frame
     this.taller.material.uniforms.uScale.value = this.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
@@ -1859,11 +1747,9 @@ export class GraffitiSceneEngine {
     if (this.lentos < 2.5) return;
     this.lentos = 0;
     if (this.renderer.getPixelRatio() > 1) this.renderer.setPixelRatio(1);
-    else if (this.pasoBrillo?.enabled) {
-      this.composer!.removePass(this.pasoBrillo);
-      this.pasoBrillo.enabled = false;
-      this.pasoSimple!.enabled = true;
-      this.pasoSimple!.renderToScreen = true;
+    else if (this.composer) {
+      this.composer.dispose();
+      this.composer = null;
     }
     this.onResize();
   }
@@ -1906,7 +1792,6 @@ export class GraffitiSceneEngine {
     this.stencilPreviewTex.dispose();
     this.taller.destruye();
     this.lugares.suelta();
-    this.fondo.suelta();
     this.composer?.dispose();
     Object.values(this.wallTextures).forEach((t) => {
       t?.albedo.dispose();

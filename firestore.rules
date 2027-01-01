@@ -1,0 +1,210 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isHexColor(v) {
+      return v is string && v.size() == 7 && v.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidCapType(v) {
+      return v is string && v in ['skinny', 'fat', 'flare', 'calligraphy', 'chrome', 'neon_uv'];
+    }
+
+    function isValidStencil(v) {
+      return v is string && v in ['none', 'sgx_bolt', 'sgx_gear', 'sgx_seal', 'crown', 'arrow', 'target', 'custom_tag'];
+    }
+
+    function isValidSymmetry(v) {
+      return v is string && v in ['off', 'mirror_x', 'quad'];
+    }
+
+    function isValidWallPreset(v) {
+      return v is string && v.size() <= 40 && v in [
+        'pr_encalado', 'pr_roto', 'pr_madera', 'pr_zinc', 'pr_muralla', 'pr_adoquin',
+        'concrete', 'ph_brick', 'ph_shutter', 'ph_cracked', 'ph_container', 'subway',
+        'sgx_circuit', 'sgx_pillars', 'sgx_gears', 'sgx_holodeck', 'sgx_energy_net'
+      ];
+    }
+
+    function isValidStagePreset(v) {
+      return v is string && v.size() <= 40 && v in [
+        'monte', 'viejo_san_juan', 'batey', 'guild_hall',
+        'gallery', 'subway_tunnel', 'rooftop_skyline', 'sgx_hangar'
+      ];
+    }
+
+    function isValidLightingMood(v) {
+      return v is string && v in ['gallery', 'night_neon', 'summit'];
+    }
+
+    function isValidCanvasMode(v) {
+      return v is string && v in ['wall', 'asset3d', 'spatial3d'];
+    }
+
+    function isValidAssetId(v) {
+      return v is string && v.size() >= 1 && v.size() <= 42
+        && v.matches('^(a:[a-z0-9-]{1,40}|story|showcase|spark|stage|system|synthesize|sgx_icon|spray_can)$');
+    }
+
+    function isValidAssetFinish(v) {
+      return v is string && v in ['original', 'encalado', 'clay_primer', 'sgx_metal', 'chrome'];
+    }
+
+    function isValidNumberRange(v, minVal, maxVal) {
+      return (v is int || v is float) && v >= minVal && v <= maxVal;
+    }
+
+    function isValidCommonStudioFields(data, userId) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isHexColor(data.color)
+        && isHexColor(data.secondaryColor)
+        && isValidCapType(data.capType)
+        && isValidNumberRange(data.size, 0.25, 2.2)
+        && isValidNumberRange(data.pressure, 0.15, 1.0)
+        && isValidNumberRange(data.scatter, 0.2, 2.5)
+        && isValidNumberRange(data.dripIntensity, 0.0, 2.0)
+        && isValidStencil(data.stencil)
+        && isValidSymmetry(data.symmetry)
+        && isValidWallPreset(data.wallPreset)
+        && isValidStagePreset(data.stagePreset)
+        && isValidLightingMood(data.lightingMood)
+        && isValidCanvasMode(data.canvasMode)
+        && isValidAssetId(data.assetId)
+        && isValidAssetFinish(data.assetFinish)
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStudioPrefs(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'color', 'secondaryColor', 'capType', 'size', 'pressure',
+          'scatter', 'dripIntensity', 'stencil', 'symmetry', 'wallPreset',
+          'stagePreset', 'lightingMood', 'canvasMode', 'assetId', 'assetFinish',
+          'soundEnabled', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'color', 'secondaryColor', 'capType', 'size', 'pressure',
+          'scatter', 'dripIntensity', 'stencil', 'symmetry', 'wallPreset',
+          'stagePreset', 'lightingMood', 'canvasMode', 'assetId', 'assetFinish',
+          'soundEnabled', 'updatedAt'
+        ])
+        && isValidCommonStudioFields(data, userId)
+        && data.soundEnabled is bool;
+    }
+
+    function isValidSprayPreset(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'color', 'secondaryColor', 'capType', 'size',
+          'pressure', 'scatter', 'dripIntensity', 'stencil', 'symmetry',
+          'wallPreset', 'stagePreset', 'lightingMood', 'canvasMode', 'assetId',
+          'assetFinish', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'color', 'secondaryColor', 'capType', 'size',
+          'pressure', 'scatter', 'dripIntensity', 'stencil', 'symmetry',
+          'wallPreset', 'stagePreset', 'lightingMood', 'canvasMode', 'assetId',
+          'assetFinish', 'createdAt', 'updatedAt'
+        ])
+        && isValidCommonStudioFields(data, userId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    // Studio preferences: one document per verified owner at /users/{userId}/prefs/current
+    match /users/{userId}/prefs/current {
+      allow get: if isValidId(userId) && isVerifiedOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidStudioPrefs(incoming(), userId);
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidStudioPrefs(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'color', 'secondaryColor', 'capType', 'size', 'pressure', 'scatter',
+          'dripIntensity', 'stencil', 'symmetry', 'wallPreset', 'stagePreset',
+          'lightingMood', 'canvasMode', 'assetId', 'assetFinish', 'soundEnabled',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+    }
+
+    // Saved spray/scene presets owned by a verified user
+    match /users/{userId}/presets/{presetId} {
+      allow get: if isValidId(userId) && isValidId(presetId)
+        && isVerifiedOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedOwner(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(presetId)
+        && isValidSprayPreset(incoming(), userId)
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(presetId)
+        && existing().ownerId == request.auth.uid
+        && isValidSprayPreset(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action: rename preset
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])
+          ||
+          // Action: overwrite preset look
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'color', 'secondaryColor', 'capType', 'size', 'pressure',
+            'scatter', 'dripIntensity', 'stencil', 'symmetry', 'wallPreset',
+            'stagePreset', 'lightingMood', 'canvasMode', 'assetId', 'assetFinish',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(userId) && isValidId(presetId)
+        && isVerifiedOwner(userId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

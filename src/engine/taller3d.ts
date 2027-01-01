@@ -90,19 +90,6 @@ export class Taller3D {
     return { centro: this.lista.centro.clone().add(this.tarima.position), medio: this.lista.medio };
   }
 
-  /** Gira lo que se está pintando, para verlo por detrás sin mover el sitio. */
-  gira(rad: number): void {
-    if (this.ajustes.canvasMode === 'asset3d') this.tarima.rotation.y += rad;
-    else if (this.ajustes.canvasMode === 'spatial3d') this.aire.grupo.rotation.y += rad;
-  }
-  /** Vuelve al frente, poco a poco. */
-  alFrente(k: number): void {
-    for (const g of [this.tarima, this.aire.grupo]) g.rotation.y = Math.atan2(Math.sin(g.rotation.y), Math.cos(g.rotation.y)) * (1 - k);
-  }
-  get sombra(): THREE.BufferGeometry | null {
-    return this.ajustes.canvasMode === 'asset3d' ? (this.lista?.geometria ?? null) : null;
-  }
-
   aplica(s: SpraySettings): void {
     const antes = this.ajustes;
     this.ajustes = s;
@@ -182,10 +169,7 @@ export class Taller3D {
       const lejos = this.camara.position.distanceTo(this.foco) * 0.35;
       _p.copy(this.foco).addScaledVector(_d, -prof * lejos);
       if (!_rayo.ray.intersectPlane(_plano.setFromNormalAndCoplanarPoint(_d, _p), _q)) return null;
-      // Los trazos del aire también giran: se guardan en su propio espacio.
-      this.aire.grupo.updateMatrixWorld();
-      _m.copy(this.aire.grupo.matrixWorld).invert();
-      const m: Mira = { mira: _p.copy(_q).applyMatrix4(_m).toArray(), ojo: _o.copy(origin).applyMatrix4(_m).toArray(), mundo: _q.clone(), normal: _d.clone().negate(), toca: true };
+      const m: Mira = { mira: _q.toArray(), ojo: origin.toArray(), mundo: _q.clone(), normal: _d.clone().negate(), toca: true };
       if (canal === 0) this.ultima = m;
       return m;
     }
@@ -280,7 +264,7 @@ export class Taller3D {
     const a = this.ancla ?? (m && { centro: m.mira, f: rumbo(m) });
     const p = a && this.plantilla(a);
     if (!p) return null;
-    const M = this.ajustes.canvasMode === 'asset3d' ? this.tarima.matrixWorld : this.aire.grupo.matrixWorld;
+    const M = this.ajustes.canvasMode === 'asset3d' ? this.tarima.matrixWorld : _m.identity();
     return {
       pos: new THREE.Vector3(...p.centro).addScaledVector(new THREE.Vector3(...a.f), -0.25).applyMatrix4(M),
       u: new THREE.Vector3(...p.u).transformDirection(M),

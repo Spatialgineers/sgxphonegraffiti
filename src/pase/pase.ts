@@ -4,13 +4,6 @@ import { insiste } from '../insiste';
 import { logros, MISIONES, type Bitacora, type MisionId, type TrazoHecho } from './misiones';
 import { BASE_SUMMIT, creaPase, type EstadoPase } from './pase-sgx.mjs';
 
-/** El mismo proyecto de Firebase de todas las apps del estudio. Es configuración pública, no una llave secreta. */
-const FIREBASE = {
-  projectId: 'gen-lang-client-0564995587',
-  appId: '1:820027070342:web:790508789793a2948a3e07',
-  apiKey: 'AIzaSyCe4suHK7La5ZFI_ex29yFO2_80fF_Oz9A',
-  authDomain: 'gen-lang-client-0564995587.firebaseapp.com',
-};
 const LLAVE = 'sgx.pase.graffiti';
 const BITACORA = 'sgx.graffiti.bitacora';
 const ENTRO = 'sgx.graffiti.entro';
@@ -46,9 +39,7 @@ let nube: Promise<Nube> | null = null;
 
 export function abreNube(): Promise<Nube> {
   nube ??= (async () => {
-    const [{ initializeApp }, auth, fs] = await insiste(() => Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore/lite')]));
-    const app = initializeApp(FIREBASE);
-    const a = auth.getAuth(app);
+    const [{ app, auth: a }, authMod, fs] = await insiste(() => Promise.all([import('../firebase'), import('firebase/auth'), import('firebase/firestore/lite')]));
     const pase = creaPase({
       fs,
       db: fs.getFirestore(app, BASE_SUMMIT),
@@ -57,7 +48,7 @@ export function abreNube(): Promise<Nube> {
       alCambiar: (estado, { pagado }) =>
         usePase.setState((s) => ({ estado, falla: '', gano: pagado ? { n: pagado, vez: s.gano.vez + 1 } : s.gano })),
     });
-    auth.onAuthStateChanged(a, (u) => {
+    authMod.onAuthStateChanged(a, (u) => {
       pon(ENTRO, { si: !!u });
       void pase.de(u);
     });
@@ -65,14 +56,14 @@ export function abreNube(): Promise<Nube> {
       pase,
       entra: async () => {
         try {
-          await auth.signInWithPopup(a, new auth.GoogleAuthProvider());
+          await authMod.signInWithPopup(a, new authMod.GoogleAuthProvider());
         } catch (e) {
           const code = (e as { code?: string }).code ?? '';
           if (/popup-closed|cancelled-popup/.test(code)) return;
           usePase.setState({ falla: /unauthorized-domain/.test(code) ? getT().paseDominio : getT().paseFalla });
         }
       },
-      sale: () => auth.signOut(a),
+      sale: () => authMod.signOut(a),
     };
   })().catch((e) => {
     nube = null; // se vuelve a intentar en el próximo toque

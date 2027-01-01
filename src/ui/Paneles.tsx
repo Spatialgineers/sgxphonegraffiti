@@ -1,10 +1,10 @@
-import { Clapperboard, Crosshair, Dices, FlipHorizontal2, Pin, PinOff, Play, RotateCcw, RotateCw, Search, Sparkles, Square, Upload, Vibrate, X } from 'lucide-react';
+import { Clapperboard, Cloud, Crosshair, Dices, FlipHorizontal2, LogOut, Pin, PinOff, Play, RotateCcw, RotateCw, Search, Square, Trash2, Upload, Vibrate, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { piezaDe, useAlmacen } from '../almacen/almacen';
-import { alAzar, esDeHighcoon, type Que } from '../almacen/azar';
+import { useAlmacen } from '../almacen/almacen';
 import { busca, fotoDe, GRUPOS, type GrupoId, type Pieza } from '../almacen/indice';
 import { alEscoger } from '../estudio/ajustes';
 import { subeModelo, useEstudio } from '../estudio/estudio';
+import { aplicaPreset, borraPreset, entraConGoogle, guardaPreset, PRESET_NAME_MAX, saleDeCuenta, useNube } from '../estudio/nube';
 import { nombreDe, useLang, useT } from '../i18n';
 import { PALETAS } from '../pintura/paletas';
 import {
@@ -13,6 +13,7 @@ import {
 } from '../types/graffiti';
 import { useMesa } from './mesa';
 import { Cab, Interruptor, Opciones, Regla } from './piezas';
+import { avisa } from './toast';
 
 const DE_A_CUANTAS = 48;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -86,7 +87,7 @@ function DelAlmacen() {
   const [tope, setTope] = useState(DE_A_CUANTAS);
   const L = useMemo(() => busca(piezas, texto, grupo), [piezas, texto, grupo]);
   const puestaId = esDelAlmacen(s.assetId) ? s.assetId.slice(2) : '';
-  const puesta = puestaId ? piezaDe(puestaId) : null;
+  const puesta = piezas.find((p) => p.id === puestaId);
   const abre = (p: Pieza) => pon(alEscoger(`a:${p.id}`));
   const capas: AssetSurfaceFinish[] = ['original', 'encalado', 'clay_primer', 'sgx_metal', 'chrome'];
 
@@ -109,20 +110,11 @@ function DelAlmacen() {
           {t.suerte}
         </button>
       </div>
-      <AlAzar />
       {puesta && (
         <div className="ahora">
           <b>{puesta.nombre}</b>
           {puesta.epoca && <span className="dato">{t.anos(...puesta.epoca)}</span>}
           <p lang="es">{puesta.nota}</p>
-          {esDeHighcoon(puesta.id) && (
-            <p>
-              {t.highcoon}{' '}
-              <a href="https://www.instagram.com/highcoonvibes/" target="_blank" rel="noreferrer">
-                @Highcoonvibes
-              </a>
-            </p>
-          )}
         </div>
       )}
       <div className="grupo">
@@ -159,38 +151,6 @@ function DelAlmacen() {
         <Interruptor label={t.lineas} checked={s.assetWireframe} onChange={(assetWireframe) => pon({ assetWireframe })} />
       </div>
     </>
-  );
-}
-
-/** El generador de Brawlrikua: cada toque, una careta o un cemí que no existía. */
-function AlAzar() {
-  const t = useT();
-  const { s, pon, remoto } = useMesa();
-  const azares = useEstudio((e) => e.azares);
-  const haciendo = useEstudio((e) => e.pieza === 'cargando') && !remoto;
-  const nueva = (que: Que) => pon(alEscoger(`a:${alAzar(que)}`));
-  return (
-    <div className="grupo">
-      <Cab>{t.azar}</Cab>
-      <div className="dos">
-        {(['careta', 'cemi'] as const).map((que) => (
-          <button key={que} type="button" className="cut op" disabled={haciendo} onClick={() => nueva(que)}>
-            <Sparkles className="ico" aria-hidden="true" />
-            {que === 'careta' ? t.azarCareta : t.azarCemi}
-          </button>
-        ))}
-      </div>
-      {!remoto && azares.length > 0 && (
-        <div className="tira" role="group" aria-label={t.azares}>
-          {azares.map((id) => (
-            <button key={id} type="button" className="cut op" aria-pressed={s.assetId === `a:${id}`} disabled={haciendo} onClick={() => pon(alEscoger(`a:${id}`))}>
-              {piezaDe(id)?.nombre}
-            </button>
-          ))}
-        </div>
-      )}
-      <p className="nota">{t.azarNota}</p>
-    </div>
   );
 }
 
@@ -459,6 +419,97 @@ export function PanelEscena() {
         </button>
       </div>
       <Interruptor label={t.sello} checked={s.exportSeal} onChange={(exportSeal) => pon({ exportSeal })} />
+      <NubePresets />
     </>
   );
 }
+
+function NubePresets() {
+  const t = useT();
+  const { user, presets, cargando, guardando, error } = useNube();
+  const [nombre, setNombre] = useState('');
+  const verificado = !!user && !user.isAnonymous && user.emailVerified;
+
+  const guardar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await guardaPreset(nombre).catch(() => false);
+    if (ok) {
+      setNombre('');
+      avisa(t.nubeGuardado);
+    }
+  };
+
+  return (
+    <div className="grupo">
+      <Cab>{t.nube}</Cab>
+      {!user ? (
+        <>
+          <p className="nota">{t.nubeNota}</p>
+          <button type="button" className="cut sec" onClick={() => void entraConGoogle()}>
+            <Cloud className="ico" aria-hidden="true" />
+            {t.nubeEntra}
+          </button>
+        </>
+      ) : !verificado ? (
+        <>
+          <p className="nota">{t.nubeVerifica}</p>
+          <button type="button" className="cut op ancho" onClick={() => void saleDeCuenta()}>
+            <LogOut className="ico" aria-hidden="true" />
+            {t.nubeSale}
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="cuenta">
+            <span className="dato">{user.displayName || user.email}</span>
+            <button type="button" className="cut op" onClick={() => void saleDeCuenta()}>
+              <LogOut className="ico" aria-hidden="true" />
+              {t.nubeSale}
+            </button>
+          </div>
+          <form className="grupo" onSubmit={(e) => void guardar(e)}>
+            <input
+              className="cut campo"
+              type="text"
+              value={nombre}
+              maxLength={PRESET_NAME_MAX}
+              placeholder={t.nubeNombre}
+              aria-label={t.nubeNombre}
+              onChange={(e) => setNombre(e.target.value)}
+            />
+            <button type="submit" className="cut sec" disabled={guardando || !nombre.trim()}>
+              <Cloud className="ico" aria-hidden="true" />
+              {t.nubeGuarda}
+            </button>
+          </form>
+          {presets.length === 0 && !cargando ? (
+            <p className="nota">{t.nubeVacio}</p>
+          ) : (
+            <div className="grupo">
+              {presets.map((p) => (
+                <div className="pareja" key={p.id}>
+                  <button type="button" className="cut op" onClick={() => aplicaPreset(p)}>
+                    <i className="chapa" style={{ background: p.color }} />
+                    <span>{p.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="cut op"
+                    aria-label={t.nubeBorra}
+                    title={t.nubeBorra}
+                    disabled={guardando}
+                    onClick={() => void borraPreset(p.id).catch(() => undefined)}
+                  >
+                    <Trash2 className="ico" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {error && <p className="nota">{error}</p>}
+    </div>
+  );
+}
+

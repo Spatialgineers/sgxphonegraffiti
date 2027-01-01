@@ -31,18 +31,14 @@ export type WallPreset =
   | 'ar_live';
 
 export type StagePreset =
-  // Escenarios del Almacén, con su luz horneada
-  | 'viejo-san-juan'
-  | 'el-barrio'
-  | 'la-muralla'
-  | 'el-batey'
-  | 'la-playa'
-  | 'montana'
-  | 'yucayeque'
-  | 'canaveral'
-  // Nuestros mundos, en 360
-  | 'la_plaza'
-  | 'guild_hall';
+  | 'monte'
+  | 'viejo_san_juan'
+  | 'batey'
+  | 'guild_hall'
+  | 'gallery'
+  | 'subway_tunnel'
+  | 'rooftop_skyline'
+  | 'sgx_hangar';
 
 export type LightingMood = 'gallery' | 'night_neon' | 'summit';
 
@@ -60,7 +56,7 @@ export type PaintableAssetId =
   | 'sgx_icon'
   | 'spray_can'
   | 'custom_model'
-  /** Una pieza del SGX Almacén, por su id: a:careta-gallo. */
+  /** Una pieza del SGX Almacén, por su id: a:careta-vejigante. */
   | `a:${string}`;
 
 export const esDelAlmacen = (id: PaintableAssetId): id is `a:${string}` => id.startsWith('a:');
@@ -168,6 +164,8 @@ export interface WallSpec {
 export interface StageSpec {
   id: StagePreset;
   label: string;
+  shortLabel: string;
+  subtitle: string;
 }
 
 export interface LightingSpec {
@@ -364,16 +362,39 @@ export const PAINTABLE_ASSET_LIST: PaintableAssetSpec[] = [
 ];
 
 export const STAGE_LIST: StageSpec[] = [
-  { id: 'viejo-san-juan', label: 'Viejo San Juan' },
-  { id: 'el-barrio', label: 'El Barrio' },
-  { id: 'la-muralla', label: 'La Muralla' },
-  { id: 'el-batey', label: 'El Batey' },
-  { id: 'la-playa', label: 'La Playa' },
-  { id: 'montana', label: 'La Montaña' },
-  { id: 'yucayeque', label: 'El Yucayeque' },
-  { id: 'canaveral', label: 'El Cañaveral' },
-  { id: 'la_plaza', label: 'La Plaza' },
-  { id: 'guild_hall', label: 'Guild Hall' },
+  { id: 'monte', label: 'El monte', shortLabel: 'EL MONTE', subtitle: 'La cordillera de noche, con bohío, plátanos y palmas reales' },
+  { id: 'viejo_san_juan', label: 'Viejo San Juan', shortLabel: 'VIEJO SAN JUAN', subtitle: 'La garita, los balcones y el mar al fondo' },
+  { id: 'batey', label: 'Solo el batey', shortLabel: 'BATEY', subtitle: 'El piso de hexágonos y nada más' },
+  {
+    id: 'guild_hall',
+    label: 'SGX Guild Hall',
+    shortLabel: 'GUILD HALL',
+    subtitle: 'Núcleo 3D SGX Icon Fresnel, Domo Energético y Piso Reactivo',
+  },
+  {
+    id: 'gallery',
+    label: 'Galería SGX',
+    shortLabel: 'GALERÍA',
+    subtitle: 'Luminarias de estudio y caja de latas',
+  },
+  {
+    id: 'subway_tunnel',
+    label: 'Túnel Metro',
+    shortLabel: 'TÚNEL METRO',
+    subtitle: 'Bóveda subterránea, bordillo amarillo y tubos LED',
+  },
+  {
+    id: 'rooftop_skyline',
+    label: 'Azotea Skyline',
+    shortLabel: 'AZOTEA',
+    subtitle: 'Horizonte nocturno urbano con torres iluminadas',
+  },
+  {
+    id: 'sgx_hangar',
+    label: 'Hangar Summit',
+    shortLabel: 'HANGAR SGX',
+    subtitle: 'Pilonas titánicas SGX y pista energética',
+  },
 ];
 
 export const LIGHTING_LIST: LightingSpec[] = [
@@ -447,10 +468,10 @@ export const DEFAULT_SPRAY_SETTINGS: SpraySettings = {
   customTagText: 'SGX',
   symmetry: 'off',
   wallPreset: 'pr_encalado',
-  stagePreset: 'viejo-san-juan',
+  stagePreset: 'monte',
   lightingMood: 'summit',
   canvasMode: 'asset3d',
-  assetId: 'a:careta-gallo',
+  assetId: 'a:careta-vejigante',
   assetRotationY: 0,
   assetAutoRotate: false,
   assetFinish: 'original',

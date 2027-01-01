@@ -1,5 +1,4 @@
 import { ALL_SWATCHES, CAP_LIST, DEFAULT_SPRAY_SETTINGS, esDelAlmacen, LIGHTING_LIST, PAINTABLE_ASSET_LIST, type PaintableAssetId, type SpraySettings, STAGE_LIST, STENCIL_LIST, SYMMETRY_LIST, WALL_LIST } from '../types/graffiti';
-import { deAhora } from '../almacen/indice';
 import { PALETAS } from '../pintura/paletas';
 
 const RANGO: Partial<Record<keyof SpraySettings, [number, number]>> = {
@@ -27,8 +26,7 @@ export function limpia(x: unknown): Partial<SpraySettings> {
     } else if (clave === 'color' || clave === 'secondaryColor') {
       if (/^#[0-9a-f]{6}$/i.test(v as string)) sale[k] = v;
     } else if (clave === 'assetId') {
-      if (PIEZAS.includes(v as string)) sale[k] = v;
-      else if (/^a:[a-z0-9-]{1,40}$/.test(v as string)) sale[k] = `a:${deAhora((v as string).slice(2))}`;
+      if (PIEZAS.includes(v as string) || /^a:[a-z0-9-]{1,40}$/.test(v as string)) sale[k] = v;
     } else if (clave === 'customTagText') sale[k] = (v as string).slice(0, 10);
     else sale[k] = v;
   }

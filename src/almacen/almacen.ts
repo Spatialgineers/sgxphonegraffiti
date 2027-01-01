@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { fichaDeAzar } from './azar';
 import { arma, traeVivo, type Ficha, type Pieza } from './indice';
 
 interface AlmacenState {
@@ -26,4 +25,4 @@ export async function abreAlmacen(): Promise<void> {
   if (hoy.length) useAlmacen.setState({ piezas: hoy, vivo: true });
 }
 
-export const piezaDe = (id: string) => useAlmacen.getState().piezas.find((p) => p.id === id) ?? fichaDeAzar(id);
+export const piezaDe = (id: string) => useAlmacen.getState().piezas.find((p) => p.id === id) ?? null;

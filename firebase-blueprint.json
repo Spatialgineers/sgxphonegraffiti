@@ -1,0 +1,280 @@
+{
+  "entities": {
+    "StudioPrefs": {
+      "title": "StudioPrefs",
+      "description": "Synced SGX-Rffiti studio preferences for an authenticated user (no PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "color": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "description": "Primary spray color in #RRGGBB hex."
+        },
+        "secondaryColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "description": "Secondary hand spray color in #RRGGBB hex."
+        },
+        "capType": {
+          "type": "string",
+          "enum": ["skinny", "fat", "flare", "calligraphy", "chrome", "neon_uv"],
+          "description": "Selected spray cap preset."
+        },
+        "size": {
+          "type": "number",
+          "description": "Spray width between 0.25 and 2.2."
+        },
+        "pressure": {
+          "type": "number",
+          "description": "Spray pressure between 0.15 and 1.0."
+        },
+        "scatter": {
+          "type": "number",
+          "description": "Spray scatter between 0.2 and 2.5."
+        },
+        "dripIntensity": {
+          "type": "number",
+          "description": "Paint drip intensity between 0 and 2.0."
+        },
+        "stencil": {
+          "type": "string",
+          "enum": ["none", "sgx_bolt", "sgx_gear", "sgx_seal", "crown", "arrow", "target", "custom_tag"],
+          "description": "Selected stencil preset."
+        },
+        "symmetry": {
+          "type": "string",
+          "enum": ["off", "mirror_x", "quad"],
+          "description": "Symmetry mode."
+        },
+        "wallPreset": {
+          "type": "string",
+          "enum": [
+            "pr_encalado", "pr_roto", "pr_madera", "pr_zinc", "pr_muralla", "pr_adoquin",
+            "concrete", "ph_brick", "ph_shutter", "ph_cracked", "ph_container", "subway",
+            "sgx_circuit", "sgx_pillars", "sgx_gears", "sgx_holodeck", "sgx_energy_net"
+          ],
+          "description": "Selected non-AR wall surface preset."
+        },
+        "stagePreset": {
+          "type": "string",
+          "enum": [
+            "monte", "viejo_san_juan", "batey", "guild_hall",
+            "gallery", "subway_tunnel", "rooftop_skyline", "sgx_hangar"
+          ],
+          "description": "Selected environment stage preset."
+        },
+        "lightingMood": {
+          "type": "string",
+          "enum": ["gallery", "night_neon", "summit"],
+          "description": "Selected lighting mood."
+        },
+        "canvasMode": {
+          "type": "string",
+          "enum": ["wall", "asset3d", "spatial3d"],
+          "description": "Active painting canvas mode."
+        },
+        "assetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 42,
+          "pattern": "^(a:[a-z0-9\\-]{1,40}|story|showcase|spark|stage|system|synthesize|sgx_icon|spray_can)$",
+          "description": "Selected built-in or SGX Almacen 3D asset ID."
+        },
+        "assetFinish": {
+          "type": "string",
+          "enum": ["original", "encalado", "clay_primer", "sgx_metal", "chrome"],
+          "description": "Surface base coat finish."
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Whether aerosol sound effects are enabled."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last preferences sync."
+        }
+      },
+      "required": [
+        "ownerId",
+        "color",
+        "secondaryColor",
+        "capType",
+        "size",
+        "pressure",
+        "scatter",
+        "dripIntensity",
+        "stencil",
+        "symmetry",
+        "wallPreset",
+        "stagePreset",
+        "lightingMood",
+        "canvasMode",
+        "assetId",
+        "assetFinish",
+        "soundEnabled",
+        "updatedAt"
+      ]
+    },
+    "SprayPreset": {
+      "title": "SprayPreset",
+      "description": "A named, user-saved SGX-Rffiti can, color, and scene preset.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Display name chosen by the user for this preset."
+        },
+        "color": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "description": "Primary spray color in #RRGGBB hex."
+        },
+        "secondaryColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "description": "Secondary hand spray color in #RRGGBB hex."
+        },
+        "capType": {
+          "type": "string",
+          "enum": ["skinny", "fat", "flare", "calligraphy", "chrome", "neon_uv"],
+          "description": "Selected spray cap preset."
+        },
+        "size": {
+          "type": "number",
+          "description": "Spray width between 0.25 and 2.2."
+        },
+        "pressure": {
+          "type": "number",
+          "description": "Spray pressure between 0.15 and 1.0."
+        },
+        "scatter": {
+          "type": "number",
+          "description": "Spray scatter between 0.2 and 2.5."
+        },
+        "dripIntensity": {
+          "type": "number",
+          "description": "Paint drip intensity between 0 and 2.0."
+        },
+        "stencil": {
+          "type": "string",
+          "enum": ["none", "sgx_bolt", "sgx_gear", "sgx_seal", "crown", "arrow", "target", "custom_tag"],
+          "description": "Selected stencil preset."
+        },
+        "symmetry": {
+          "type": "string",
+          "enum": ["off", "mirror_x", "quad"],
+          "description": "Symmetry mode."
+        },
+        "wallPreset": {
+          "type": "string",
+          "enum": [
+            "pr_encalado", "pr_roto", "pr_madera", "pr_zinc", "pr_muralla", "pr_adoquin",
+            "concrete", "ph_brick", "ph_shutter", "ph_cracked", "ph_container", "subway",
+            "sgx_circuit", "sgx_pillars", "sgx_gears", "sgx_holodeck", "sgx_energy_net"
+          ],
+          "description": "Selected non-AR wall surface preset."
+        },
+        "stagePreset": {
+          "type": "string",
+          "enum": [
+            "monte", "viejo_san_juan", "batey", "guild_hall",
+            "gallery", "subway_tunnel", "rooftop_skyline", "sgx_hangar"
+          ],
+          "description": "Selected environment stage preset."
+        },
+        "lightingMood": {
+          "type": "string",
+          "enum": ["gallery", "night_neon", "summit"],
+          "description": "Selected lighting mood."
+        },
+        "canvasMode": {
+          "type": "string",
+          "enum": ["wall", "asset3d", "spatial3d"],
+          "description": "Active painting canvas mode."
+        },
+        "assetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 42,
+          "pattern": "^(a:[a-z0-9\\-]{1,40}|story|showcase|spark|stage|system|synthesize|sgx_icon|spray_can)$",
+          "description": "Selected built-in or SGX Almacen 3D asset ID."
+        },
+        "assetFinish": {
+          "type": "string",
+          "enum": ["original", "encalado", "clay_primer", "sgx_metal", "chrome"],
+          "description": "Surface base coat finish."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the preset was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "color",
+        "secondaryColor",
+        "capType",
+        "size",
+        "pressure",
+        "scatter",
+        "dripIntensity",
+        "stencil",
+        "symmetry",
+        "wallPreset",
+        "stagePreset",
+        "lightingMood",
+        "canvasMode",
+        "assetId",
+        "assetFinish",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/prefs/current": {
+      "schema": {
+        "$ref": "#/entities/StudioPrefs"
+      },
+      "description": "Single preferences document synced per verified owner."
+    },
+    "/users/{userId}/presets/{presetId}": {
+      "schema": {
+        "$ref": "#/entities/SprayPreset"
+      },
+      "description": "Named spray/scene presets owned by a verified user."
+    }
+  }
+}

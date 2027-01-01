@@ -17,8 +17,7 @@ npm start        # lo que corre en producción
 - **Muro:** 17 superficies, seis de ellas de Puerto Rico (encalado, casa criolla, zinc, muralla, adoquín).
 - **Aire:** trazos que flotan.
 - **Lata:** seis válvulas, presión que baja y se recupera agitando, goteo que corre por la forma de la pieza, plantillas que se proyectan, simetría.
-- **Lugares:** los ocho escenarios del SGX Almacén (Viejo San Juan, El Barrio, La Muralla, El Batey, La Playa, La Montaña, El Yucayeque y El Cañaveral), La Plaza y el Guild Hall.
-- **Caretas y cemíes:** los del generador oficial de Brawlrikua, y con «Nueva al azar» sale una que no estaba. La semilla va en su id (`careta-azar-8231`): con la misma sale la misma, así que `?pieza=careta-azar-8231` la abre donde sea. Son diseños para un juego; no copian la careta de ningún artesano ni son piezas arqueológicas.
+- **Lugares:** El monte, Viejo San Juan, el batey, Guild Hall, galería, túnel, azotea y hangar.
 - **Teléfono:** escanea el código y el teléfono es la lata (giroscopio o dedo) o la paleta.
 - **Manos:** hasta dos, por la cámara. El video no sale del equipo.
 - **SGX Pass:** nueve misiones, 460 XP. Sin entrar, quedan guardadas en el navegador y se cobran al entrar.
@@ -33,11 +32,7 @@ Atajos: `B` pinta, `V` mueve, `R` centra, `Z` / `⇧Z` deshace y rehace, `←` `
 | `src/engine` | La escena (`graffitiScene.ts`), lo que se pinta en 3D (`taller3d.ts`), el muro (`sprayCanvasEngine.ts`) y el sonido |
 | `src/pintura` | El spray: cada partícula es un rayo contra la malla. Trazos, historial, plantillas, material |
 | `src/almacen` | La lista en vivo del Almacén, cómo se carga una pieza y dónde se guardan las obras (IndexedDB) |
-| `src/escena` | El fondo donde se para la obra (`fondo.ts`) y el batey de reserva por si no hay conexión (`lugares.ts`) |
-| `src/almacen/escenarios` | El cargador de escenarios del Almacén, ya compilado. No se edita: lo trae `herramientas/trae-escenarios.mjs` |
-| `src/almacen/azar.ts` | Las caretas y los cemíes al azar: la receta de cada semilla y el taller que los hace |
-| `src/almacen/generador` | El generador del Almacén, ya compilado. No se edita: lo trae `herramientas/trae-generador.mjs`. Los moldes se piden en vivo |
-| `public/lugares` | La Plaza y el Guild Hall en 360 |
+| `src/escena` | Los ocho lugares |
 | `src/estudio` | El estado y las acciones. Consola, teclado, gestos y teléfono llaman a lo mismo |
 | `src/ui` | La consola (`Estudio.tsx`), el mando del teléfono (`Mando.tsx`) y los paneles que comparten |
 | `server.ts` | El servidor: entrega `dist/` y `/health`. `server.js` es su build y se sube |

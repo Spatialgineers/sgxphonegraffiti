@@ -1,15 +1,13 @@
 import { create } from 'zustand';
 import { piezaDe } from '../almacen/almacen';
-import { leeAzar } from '../almacen/azar';
 import type { AerosolAudioEngine } from '../engine/audioEngine';
 import type { GraffitiSceneEngine, SceneTelemetry } from '../engine/graffitiScene';
 import type { EstadoPieza } from '../engine/taller3d';
 import { getT, nombreDe, useLang } from '../i18n';
 import { alPintar, logra } from '../pase/pase';
 import { nombreColor } from '../pintura/paletas';
-import { huecoDe } from '../pintura/plantillas';
 import {
-  CAP_LIST, DEFAULT_GESTURE_BINDINGS, DEFAULT_SPRAY_SETTINGS, esDelAlmacen, LIGHTING_LIST, PAINTABLE_ASSET_LIST, STAGE_LIST, STENCIL_LIST, SYMMETRY_LIST, WALL_LIST,
+  CAP_LIST, DEFAULT_GESTURE_BINDINGS, DEFAULT_SPRAY_SETTINGS, esDelAlmacen, LIGHTING_LIST, STAGE_LIST, STENCIL_LIST, SYMMETRY_LIST,
   type Accion, type FingerGestureSlot, type GestureAction, type GestureBindings, type InputSource, type PhoneRole, type SpraySettings, type WallPreset,
 } from '../types/graffiti';
 import { avisa } from '../ui/toast';
@@ -30,11 +28,7 @@ export interface Estudio {
   /** El dedo del último gesto, para encenderlo en el panel. */
   dedo: FingerGestureSlot | null;
   pieza: EstadoPieza;
-  /** El lugar que ya se ve; mientras baja otro, sigue el de antes. */
-  sitio: string;
   archivo: string;
-  /** Las caretas y los cemíes al azar que han salido aquí, del último al primero. */
-  azares: string[];
   tele: SceneTelemetry;
   manos: boolean;
   manosEstado: EstadoManos;
@@ -53,7 +47,7 @@ function guardado(): Partial<Estudio> {
     // El archivo de la persona y la cámara no vuelven solos.
     if (s.assetId === 'custom_model') Object.assign(s, alEscoger(DEFAULT_SPRAY_SETTINGS.assetId));
     if (s.wallPreset === 'ar_live') s.wallPreset = DEFAULT_SPRAY_SETTINGS.wallPreset;
-    return { s, suena: g.suena !== false, visto: g.visto === true, cuarto: g.cuarto !== false, azares: Array.isArray(g.azares) ? g.azares.filter((x: unknown) => typeof x === 'string' && leeAzar(x)).slice(0, 12) : [], gestos: { ...DEFAULT_GESTURE_BINDINGS, ...g.gestos } };
+    return { s, suena: g.suena !== false, visto: g.visto === true, cuarto: g.cuarto !== false, gestos: { ...DEFAULT_GESTURE_BINDINGS, ...g.gestos } };
   } catch {
     return {};
   }
@@ -69,9 +63,7 @@ export const useEstudio = create<Estudio>(() => ({
   gestos: DEFAULT_GESTURE_BINDINGS,
   dedo: null,
   pieza: 'cargando',
-  sitio: '',
   archivo: '',
-  azares: [],
   tele: { x: 0, y: 0, z: 0, isSpraying: false, isReplaying: false, canPressure: 1, strokeCount: 0, recordedCount: 0, canUndo: false, canRedo: false, isSoftwareGl: false },
   manos: false,
   manosEstado: 'apagado',
@@ -86,12 +78,12 @@ export const cambia = useEstudio.setState;
 
 let guardando = 0;
 useEstudio.subscribe((a, b) => {
-  if (a.s === b.s && a.suena === b.suena && a.visto === b.visto && a.gestos === b.gestos && a.cuarto === b.cuarto && a.azares === b.azares) return;
+  if (a.s === b.s && a.suena === b.suena && a.visto === b.visto && a.gestos === b.gestos && a.cuarto === b.cuarto) return;
   clearTimeout(guardando);
   guardando = window.setTimeout(() => {
-    const { s, suena, visto, gestos, cuarto, azares } = lee();
+    const { s, suena, visto, gestos, cuarto } = lee();
     try {
-      localStorage.setItem(LLAVE, JSON.stringify({ s, suena, visto, gestos, cuarto, azares }));
+      localStorage.setItem(LLAVE, JSON.stringify({ s, suena, visto, gestos, cuarto }));
     } catch {
       /* ventana privada */
     }
@@ -112,9 +104,6 @@ export function monta(m: GraffitiSceneEngine | null, a: AerosolAudioEngine | nul
 }
 useEstudio.subscribe((a, b) => {
   if (a.s !== b.s) motor?.applySettings(a.s);
-  // Cuando una al azar sale bien, se queda a mano para volver a ella.
-  const id = a.s.assetId.slice(2);
-  if (a.pieza === 'lista' && b.pieza !== 'lista' && a.s.canvasMode === 'asset3d' && leeAzar(id) && !a.azares.includes(id)) cambia({ azares: [id, ...a.azares].slice(0, 12) });
   if (a.mueve !== b.mueve) motor?.setOrbitMode(a.mueve);
   if (a.suena !== b.suena) audio?.setMuted(!a.suena);
 });
@@ -293,6 +282,3 @@ export function alTrazo(t: { color: string; pintura: number; con: 'pointer' | 'e
   const pieza = s.canvasMode === 'asset3d' && esDelAlmacen(s.assetId) ? piezaDe(s.assetId.slice(2)) : null;
   alPintar({ cap: s.capType, pieza, con: t.con === 'pointer' ? 'mouse' : entrada(), conPlantilla: s.stencil !== 'none', colores: motor?.coloresDeLaObra().size ?? 1, pintura: t.pintura });
 }
-
-// Solo en la vista previa y en las pruebas: el motor a mano, desde la consola del navegador.
-if (import.meta.env.MODE === 'development') Object.assign(window, { sgx: { cambia, pon, hace, lee, motor: elMotor, huecoDe, STAGE_LIST, STENCIL_LIST, WALL_LIST, PAINTABLE_ASSET_LIST } });
