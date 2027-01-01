@@ -60,14 +60,11 @@ export interface Ficha {
 
 /** Las que salen primero, para que la primera pantalla sepa a Puerto Rico. */
 export const PRIMERAS = [
-  'careta-gallo', 'careta-iguaca', 'coqui', 'garita', 'cemi-orejon', 'pava', 'careta-reinita', 'criolla-balcon', 'piragua-sirope', 'careta-coqui',
+  'careta-gallo', 'careta-iguaca', 'careta-highcoon', 'coqui', 'garita', 'cemi-orejon', 'cemi-highcoon', 'pava', 'careta-reinita', 'criolla-balcon', 'piragua-sirope', 'careta-coqui',
   'cemi-sentado', 'cuatro', 'careta-juey', 'letrero-wepa', 'machete', 'careta-banda', 'cemi-cuclillas', 'guiro', 'careta-lagartijo', 'mesa-domino',
-  'cemi-tres-puntas', 'locomotora-vapor', 'careta-highbot', 'chancleta-goma', 'cemi-dormido', 'careta-titan', 'barril-bomba', 'ficha-domino',
+  'cemi-tres-puntas', 'locomotora-vapor', 'careta-highbot', 'chancleta-goma', 'cemi-dormido', 'cemi-highcoon-tierno', 'careta-titan', 'barril-bomba', 'ficha-domino',
   'cemi-highbot', 'letrero-dale', 'caldero', 'flamboyan-1', 'highbot-casco', 'tiple', 'maracas', 'faro', 'patineta',
 ];
-
-/** Highcoon solo sale con su introducción y sus enlaces (regla de marca), y aquí no caben. */
-const FUERA = /highcoon/i;
 
 /** Las caretas salen solo del generador de Brawlrikua (sistema «caretas»). Las sencillas de antes no se enseñan. */
 const VIEJAS = /^(careta-vejigante|careta-loiza|vara-vejigante)$/;
@@ -90,7 +87,7 @@ export function arma(sistemas: Record<string, Ficha[]>): Pieza[] {
     const grupo = SISTEMAS[sistema];
     if (!grupo || !Array.isArray(fichas)) continue;
     for (const f of fichas) {
-      if (!/^[a-z0-9-]{1,40}$/.test(f?.id ?? '') || typeof f.nombre !== 'string' || vistas.has(f.id) || FUERA.test(f.id) || VIEJAS.test(f.id)) continue;
+      if (!/^[a-z0-9-]{1,40}$/.test(f?.id ?? '') || typeof f.nombre !== 'string' || vistas.has(f.id) || VIEJAS.test(f.id)) continue;
       vistas.add(f.id);
       const nota = String(f.nota ?? '');
       L.push({

@@ -22,12 +22,11 @@ import { creaCaretas } from './motor/caretas/caretas.mjs';
 import { estudio } from './motor/caretas/estudio.mjs';
 import { animal } from './motor/caretas/caras.mjs';
 import { empaca as empacaCareta } from './motor/caretas/llevar.mjs';
-import { caraDe, sorpresa } from './motor/cemies/talla.mjs';
+import { caraDe, sorpresa as recetaCemi } from './motor/cemies/talla.mjs';
 import { figura, pintaCara, ruido, taller } from './motor/cemies/tallador.mjs';
 import { empaca as empacaCemi, hornea } from './motor/cemies/glb.mjs';
 const METROS = { cuclillas: .75, sentado: .75, tres: .34 };
-// Los dos antifaces de Highcoon no salen: él va solo con su introducción y sus enlaces.
-export const recetaCemi = n => { const R = sorpresa(n); return R.cara === 'antifaz' || R.cara === 'mapache' ? sorpresa(n, { cara: 'lisa' }) : R; };
+export { recetaCemi };
 export function creaGenerador({ ren, D, lector, obrero }) {
   const esc = new THREE.Scene(), ob = taller(obrero); let ca = null, base = null;
   return {

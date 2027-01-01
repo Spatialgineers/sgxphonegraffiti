@@ -1,7 +1,7 @@
 import { Clapperboard, Crosshair, Dices, FlipHorizontal2, Pin, PinOff, Play, RotateCcw, RotateCw, Search, Sparkles, Square, Upload, Vibrate, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { piezaDe, useAlmacen } from '../almacen/almacen';
-import { alAzar, type Que } from '../almacen/azar';
+import { alAzar, esDeHighcoon, type Que } from '../almacen/azar';
 import { busca, fotoDe, GRUPOS, type GrupoId, type Pieza } from '../almacen/indice';
 import { alEscoger } from '../estudio/ajustes';
 import { subeModelo, useEstudio } from '../estudio/estudio';
@@ -115,6 +115,14 @@ function DelAlmacen() {
           <b>{puesta.nombre}</b>
           {puesta.epoca && <span className="dato">{t.anos(...puesta.epoca)}</span>}
           <p lang="es">{puesta.nota}</p>
+          {esDeHighcoon(puesta.id) && (
+            <p>
+              {t.highcoon}{' '}
+              <a href="https://www.instagram.com/highcoonvibes/" target="_blank" rel="noreferrer">
+                @Highcoonvibes
+              </a>
+            </p>
+          )}
         </div>
       )}
       <div className="grupo">

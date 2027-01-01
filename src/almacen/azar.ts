@@ -17,7 +17,7 @@ export const leeAzar = (id: string): { que: Que; n: number } | null => {
 export const alAzar = (que: Que): string => `${que}-azar-${1 + Math.floor(Math.random() * MAX)}`;
 
 const ANIMALES = [
-  ['iguaca', 'de la iguaca'], ['gallo', 'del gallo'], ['reinita', 'de la reinita'], ['juey', 'del juey'], ['lagartijo', 'del lagartijo'], ['coqui', 'del coquí'], ['highbot', 'del Highbot'], ['titan', 'de TITAN'],
+  ['iguaca', 'de la iguaca'], ['gallo', 'del gallo'], ['reinita', 'de la reinita'], ['juey', 'del juey'], ['lagartijo', 'del lagartijo'], ['coqui', 'del coquí'], ['highcoon', 'de Highcoon'], ['highbot', 'del Highbot'], ['titan', 'de TITAN'],
 ] as const;
 const REDONDAS = [
   ['banda', 'Higüera'], ['gotas', 'Higüera'], ['gajos', 'Higüera'], ['risa', 'Higüera'], ['talla', 'Coco'], ['coco', 'Coco'], ['te', 'Coco'], ['sol', 'Coco'],
@@ -41,6 +41,12 @@ export function recetaCareta(n: number): PideCareta & { nombre: string } {
   const [de, suyo] = ANIMALES[d(ANIMALES.length)];
   return { de, trad: dragon ? 'dragon' : 'higuera', ...(dragon ? {} : { cara }), semilla: d(1000), colores: d(5), nombre: `${dragon ? 'Dragón' : tipo} ${suyo}` };
 }
+
+/** Las que llevan la cara de Highcoon salen con su presentación. */
+export const esDeHighcoon = (id: string): boolean => {
+  const a = leeAzar(id);
+  return a?.que === 'careta' ? recetaCareta(a.n).de === 'highcoon' : /highcoon/.test(id);
+};
 
 /** Su ficha, como la de las piezas del Almacén. */
 export function fichaDeAzar(id: string): Pieza | null {

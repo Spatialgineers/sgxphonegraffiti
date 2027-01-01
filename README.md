@@ -1,6 +1,6 @@
 # SGX-Rffiti
 
-Estudio de graffiti en 3D de [Spatialgineers](https://spatialgineers.com), en Puerto Rico. Se pintan las 466 piezas del SGX Almacén (caretas de vejigante, garitas, coquíes, piraguas), un muro o el aire. Se pinta con el dedo o el mouse, con el teléfono de lata, o con las manos frente a la cámara.
+Estudio de graffiti en 3D de [Spatialgineers](https://spatialgineers.com), en Puerto Rico. Se pintan las 469 piezas del SGX Almacén (caretas de vejigante, garitas, coquíes, piraguas), un muro o el aire. Se pinta con el dedo o el mouse, con el teléfono de lata, o con las manos frente a la cámara.
 
 ```bash
 npm install

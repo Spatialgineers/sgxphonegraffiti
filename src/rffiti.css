@@ -61,6 +61,7 @@
 .ahora{padding:2px 0 2px 14px;border-left:3px solid var(--oro)}
 .ahora b{display:block;font:700 1.0625rem/1.25 var(--f-cifra);text-transform:uppercase}
 .ahora p{margin-top:5px}
+.ahora a{display:flex;width:max-content;align-items:center;min-height:44px;color:var(--cian,#00ddff);font-weight:700}
 .cuenta{display:flex;justify-content:space-between;align-items:center}
 .cuenta .led{font:400 .875rem/1 var(--f-mono)}
 .fotos{grid-auto-rows:minmax(0,max-content)}
