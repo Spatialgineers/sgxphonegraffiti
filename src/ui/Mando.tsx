@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, 
 import { abreAlmacen } from '../almacen/almacen';
 import { abrePeer } from '../estudio/peer';
 import { ponLang, useLang, useT } from '../i18n';
+import { enReloj } from '../kiosko/config';
+import { TuFoto, type Carta } from '../kiosko/Foto';
+import { useTk } from '../kiosko/textos';
 import { nombreColor } from '../pintura/paletas';
 import { DEFAULT_SPRAY_SETTINGS, type Accion, type PeerMessage, type PhoneRole, type SpraySettings } from '../types/graffiti';
 import { Avisos, Filtros } from './Avisos';
@@ -22,6 +25,7 @@ interface Anfitrion {
   presion: number;
   cine: boolean;
   manos: boolean;
+  kiosko?: Extract<PeerMessage, { type: 'host_sync' }>['kiosko'];
 }
 
 /** El enlace con la pantalla grande. Si se cae, vuelve a intentar solo. */
@@ -29,6 +33,7 @@ function useEnlace(host: string, rol: PhoneRole | null) {
   const [estado, setEstado] = useState<Estado>(host === 'demo' ? 'previa' : 'busca');
   const [s, setS] = useState<SpraySettings>(DEFAULT_SPRAY_SETTINGS);
   const [h, setH] = useState<Anfitrion>({ trazos: 0, presion: 1, cine: false, manos: false });
+  const [fin, setFin] = useState<Carta | 'adios' | null>(null);
   const con = useRef<DataConnection | null>(null);
   const tocado = useRef<Partial<Record<keyof SpraySettings, number>>>({});
   const rolRef = useRef(rol);
@@ -47,7 +52,7 @@ function useEnlace(host: string, rol: PhoneRole | null) {
     const conecta = () => {
       if (!vivo || !peer || peer.destroyed || con.current?.open) return;
       if (peer.disconnected) return void peer.reconnect();
-      const c = peer.connect(host, { reliable: true });
+      const c = peer.connect(host, { reliable: true, metadata: { t: new URLSearchParams(location.search).get('t') ?? '', yo: quienSoy() } });
       c.on('open', () => {
         con.current = c;
         fallas = 0;
@@ -57,11 +62,18 @@ function useEnlace(host: string, rol: PhoneRole | null) {
       });
       c.on('data', (raw) => {
         const m = raw as PeerMessage;
+        if (m?.type === 'foto' || m?.type === 'adios') {
+          // El kiosko acabó el turno: se suelta el enlace y no se vuelve a pedir.
+          vivo = false;
+          setFin(m.type === 'foto' ? m : 'adios');
+          vibra([40, 60, 40]);
+          return c.close();
+        }
         if (m?.type !== 'host_sync') return;
         // Lo que la persona está moviendo aquí no se lo pisa el eco de la pantalla.
         const ahora = Date.now();
         setS((antes) => Object.fromEntries(Object.entries(m.state).map(([k, v]) => [k, ahora - (tocado.current[k as keyof SpraySettings] ?? 0) < 600 ? antes[k as keyof SpraySettings] : v])) as unknown as SpraySettings);
-        setH({ trazos: m.strokeCount, presion: m.canPressure, cine: m.replaying, manos: m.manos });
+        setH({ trazos: m.strokeCount, presion: m.canPressure, cine: m.replaying, manos: m.manos, kiosko: m.kiosko });
       });
       c.on('close', () => {
         if (con.current !== c) return;
@@ -117,7 +129,19 @@ function useEnlace(host: string, rol: PhoneRole | null) {
     },
     [manda, t],
   );
-  return { estado, s, h, manda, pon, hace };
+  return { estado, s, h, fin, manda, pon, hace };
+}
+
+/** Para que un evento reconozca al mismo teléfono si la página se recarga a mitad del turno. */
+function quienSoy(): string {
+  try {
+    const k = 'sgx.rffiti.yo';
+    const yo = sessionStorage.getItem(k) ?? Math.random().toString(36).slice(2, 14);
+    sessionStorage.setItem(k, yo);
+    return yo;
+  } catch {
+    return 'yo';
+  }
 }
 
 type Permiso = { requestPermission?: () => Promise<'granted' | 'denied'> };
@@ -133,7 +157,7 @@ async function pideMovimiento(): Promise<boolean> {
   }
 }
 
-function Puerta({ alEntrar }: { alEntrar: (rol: PhoneRole, movimiento: boolean) => void }) {
+function Puerta({ alEntrar, evento }: { evento: boolean; alEntrar: (rol: PhoneRole, movimiento: boolean) => void }) {
   const t = useT();
   return (
     <div className="puerta">
@@ -155,11 +179,15 @@ function Puerta({ alEntrar }: { alEntrar: (rol: PhoneRole, movimiento: boolean) 
           <Smartphone className="ico" aria-hidden="true" />
           {t.tLata}
         </button>
-        <button type="button" className="cut sec" onClick={() => alEntrar('palette_only', false)}>
-          <Palette className="ico" aria-hidden="true" />
-          {t.tPaleta}
-        </button>
-        <p className="nota">{t.tPaletaNota}</p>
+        {!evento && (
+          <>
+            <button type="button" className="cut sec" onClick={() => alEntrar('palette_only', false)}>
+              <Palette className="ico" aria-hidden="true" />
+              {t.tPaleta}
+            </button>
+            <p className="nota">{t.tPaletaNota}</p>
+          </>
+        )}
       </div>
     </div>
   );
@@ -172,7 +200,9 @@ export default function Mando({ host }: { host: string }) {
   const [modo, setModo] = useState<'mover' | 'pad'>('mover');
   const [seccion, setSeccion] = useState<Seccion>('pinta');
   const [tira, setTira] = useState(false);
-  const { estado, s, h, manda, pon, hace } = useEnlace(host, rol);
+  const { estado, s, h, fin, manda, pon, hace } = useEnlace(host, rol);
+  const tk = useTk();
+  const enEvento = h.kiosko;
   const tiraRef = useRef(false);
   const giro = useRef({ alpha: 0, beta: 0, gamma: 0, hay: false });
   const punto = useRef<HTMLElement>(null);
@@ -254,7 +284,7 @@ export default function Mando({ host }: { host: string }) {
     manda({ type: 'pad', x, y, isSpraying: si });
   };
 
-  const mesa = useMemo(() => ({ s, pon, hace, enCine: h.cine, remoto: true }), [s, pon, hace, h.cine]);
+  const mesa = useMemo(() => ({ s, pon, hace, enCine: h.cine, remoto: true, sinPlantillas: h.kiosko ? !h.kiosko.plantillas : false }), [s, pon, hace, h.cine, h.kiosko]);
   const rotulo = { busca: t.tBusca, listo: t.tConectado, vuelve: t.tSe, falla: t.tFalla, previa: t.tPrevia }[estado];
   const teclas: [Seccion, LucideIcon, string][] = [
     ['pinta', Hand, t.kPinta],
@@ -262,8 +292,24 @@ export default function Mando({ host }: { host: string }) {
     ['lata', SprayCan, t.kLata],
     ['pieza', Box, t.kPieza],
     ['escena', Mountain, t.kEscena],
-  ];
+  ].filter(([id]) => !enEvento || (id !== 'pieza' && id !== 'escena')) as [Seccion, LucideIcon, string][];
   const Panel = seccion === 'pinta' ? null : PANELES[seccion];
+  if (fin)
+    return (
+      <main className="recoge" data-testid="mando-fin">
+        {fin === 'adios' ? (
+          <div className="recuerdo">
+            <h2>
+              <sgx-titulo>{tk.fin}</sgx-titulo>
+            </h2>
+            <p>{tk.finNota}</p>
+          </div>
+        ) : (
+          <TuFoto carta={fin} />
+        )}
+        <Avisos />
+      </main>
+    );
 
   return (
     <MesaCtx.Provider value={mesa}>
@@ -274,6 +320,7 @@ export default function Mando({ host }: { host: string }) {
             SGX-Rffiti
           </h1>
           <div className="fin">
+            {enEvento && enEvento.queda !== null && <b className="mando__queda" data-poco={enEvento.queda <= 10}>{enReloj(enEvento.queda)}</b>}
             <span className={estado === 'listo' ? 'led' : 'led alerta'}>{estado === 'vuelve' || estado === 'falla' ? t.tBusca : rotulo}</span>
             <button type="button" className="icono idioma" aria-label={t.idioma} onClick={() => ponLang(lang === 'es' ? 'en' : 'es')}>
               {lang === 'es' ? 'EN' : 'ES'}
@@ -282,6 +329,7 @@ export default function Mando({ host }: { host: string }) {
         </header>
         {!rol ? (
           <Puerta
+            evento={new URLSearchParams(location.search).has('t')}
             alEntrar={(r, movimiento) => {
               setRol(r);
               setModo(movimiento ? 'mover' : 'pad');
@@ -316,7 +364,7 @@ export default function Mando({ host }: { host: string }) {
                     options={[
                       { value: 'mover', label: t.tMover },
                       { value: 'pad', label: t.tPad },
-                      { value: 'paleta', label: t.tPaleta },
+                      ...(enEvento ? [] : [{ value: 'paleta', label: t.tPaleta }]),
                     ]}
                   />
                   <div className="lata__dice">
@@ -331,7 +379,7 @@ export default function Mando({ host }: { host: string }) {
                       {t.agita}
                     </button>
                   </div>
-                  {rol === 'palette_only' ? (
+                  {rol === 'palette_only' && enEvento ? null : rol === 'palette_only' ? (
                     <div className="grupo lata__paleta">
                       <button type="button" className={h.manos ? 'cut sec' : 'cut acc'} onClick={() => hace('toggle_ar')}>
                         <Hand className="ico" aria-hidden="true" />
@@ -394,12 +442,12 @@ export default function Mando({ host }: { host: string }) {
               <button type="button" className="icono" aria-label={t.limpia} disabled={estado !== 'previa' && !h.trazos} onClick={() => hace('clear')}>
                 <Trash2 className="ico" />
               </button>
-              <button type="button" className="cut acc" onClick={() => hace('export')}>
+              <button type="button" className="cut acc" onClick={() => hace(enEvento ? 'termina' : 'export')}>
                 <Camera className="ico" aria-hidden="true" />
-                {t.kFoto}
+                {enEvento ? tk.termina : t.kFoto}
               </button>
             </div>
-            <nav className="botonera" aria-label={t.secciones} style={{ ['--cols' as string]: 5 }}>
+            <nav className="botonera" aria-label={t.secciones} style={{ ['--cols' as string]: teclas.length }}>
               {teclas.map(([id, Icono, r]) => (
                 <button key={id} type="button" className="cut tecla" aria-expanded={seccion === id} onClick={() => (aprieta(false), setSeccion(id))}>
                   {id === 'color' ? <i className="chapa" style={{ background: s.color }} /> : <Icono className="ico" aria-hidden="true" />}

@@ -6,6 +6,7 @@ import type { GraffitiSceneEngine, SceneTelemetry } from '../engine/graffitiScen
 import type { EstadoPieza } from '../engine/taller3d';
 import { getT, nombreDe, useLang } from '../i18n';
 import { alPintar, logra } from '../pase/pase';
+import { enKiosko } from '../kiosko/modo';
 import { nombreColor } from '../pintura/paletas';
 import { huecoDe } from '../pintura/plantillas';
 import {
@@ -47,6 +48,7 @@ export interface Estudio {
 
 const LLAVE = 'sgx.rffiti.estudio';
 function guardado(): Partial<Estudio> {
+  if (enKiosko) return { visto: true };
   try {
     const g = JSON.parse(localStorage.getItem(LLAVE) ?? '{}');
     const s = { ...DEFAULT_SPRAY_SETTINGS, ...limpia(g.s), stencilLocked: false };
@@ -86,6 +88,7 @@ export const cambia = useEstudio.setState;
 
 let guardando = 0;
 useEstudio.subscribe((a, b) => {
+  if (enKiosko) return;
   if (a.s === b.s && a.suena === b.suena && a.visto === b.visto && a.gestos === b.gestos && a.cuarto === b.cuarto && a.azares === b.azares) return;
   clearTimeout(guardando);
   guardando = window.setTimeout(() => {
@@ -289,6 +292,8 @@ export function entrada(): InputSource {
 }
 
 export function alTrazo(t: { color: string; pintura: number; con: 'pointer' | 'externo' }): void {
+  // En un evento las misiones se hacen en el teléfono de cada quien, no en el pase de quien montó el equipo.
+  if (enKiosko) return;
   const { s } = lee();
   const pieza = s.canvasMode === 'asset3d' && esDelAlmacen(s.assetId) ? piezaDe(s.assetId.slice(2)) : null;
   alPintar({ cap: s.capType, pieza, con: t.con === 'pointer' ? 'mouse' : entrada(), conPlantilla: s.stencil !== 'none', colores: motor?.coloresDeLaObra().size ?? 1, pintura: t.pintura });

@@ -716,6 +716,13 @@ export class SprayCanvasEngine {
     this.emissiveTexture.needsUpdate = true;
   }
 
+  /** En blanco y sin nada que deshacer. */
+  public olvida() {
+    this.clear(false);
+    this.undoStack = [];
+    this.redoStack = [];
+  }
+
   /** La demostración del muro: un WEPA con sombra, degradado, rayos y tubo de neón. */
   public buildSgxDemoSequence(): RecordedDab[] {
     const dabs: RecordedDab[] = [];

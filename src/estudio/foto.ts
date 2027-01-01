@@ -1,5 +1,5 @@
 /** El marco del device sobre la foto: corchetes, nombre de la pieza y firma. */
-export async function enmarca(out: HTMLCanvasElement, nombre: string): Promise<void> {
+export async function enmarca(out: HTMLCanvasElement, nombre: string, evento = ''): Promise<void> {
   await document.fonts.load('700 40px "SGX Volt Title"').catch(() => undefined);
   const c = out.getContext('2d')!;
   const { width: w, height: h } = out;
@@ -28,6 +28,17 @@ export async function enmarca(out: HTMLCanvasElement, nombre: string): Promise<v
   c.fillStyle = '#ffffff';
   c.font = `700 ${46 * u}px "SGX Volt Title", Orbitron, sans-serif`;
   c.fillText('SGX-RFFITI', x, h - m - (nombre ? 62 : 34) * u);
+  if (evento) {
+    // El evento, a la derecha; si es largo, se achica hasta que quepa.
+    const cabe = w * 0.5;
+    let n = 34;
+    do c.font = `700 ${n * u}px "Chakra Petch", sans-serif`;
+    while (c.measureText(evento).width > cabe && --n > 14);
+    c.fillStyle = '#fdcc0d';
+    c.textAlign = 'right';
+    c.fillText(evento, w - m - 30 * u, h - m - 34 * u, cabe);
+    c.textAlign = 'left';
+  }
   if (!nombre) return;
   c.fillStyle = '#00ddff';
   c.font = `400 ${25 * u}px "Share Tech Mono", monospace`;
@@ -35,10 +46,10 @@ export async function enmarca(out: HTMLCanvasElement, nombre: string): Promise<v
 }
 
 /** En el teléfono abre la hoja de compartir (de ahí va a Fotos); en la computadora baja el archivo. */
-export async function entrega(out: HTMLCanvasElement, archivo: string): Promise<boolean> {
-  const blob = await new Promise<Blob | null>((si) => out.toBlob(si, 'image/png'));
+export async function entrega(out: HTMLCanvasElement | Blob, archivo: string): Promise<boolean> {
+  const blob = out instanceof Blob ? out : await new Promise<Blob | null>((si) => out.toBlob(si, 'image/png'));
   if (!blob) return false;
-  const f = new File([blob], archivo, { type: 'image/png' });
+  const f = new File([blob], archivo, { type: blob.type });
   if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) {
     try {
       await navigator.share({ files: [f] });

@@ -251,8 +251,9 @@ function Muestra({ cap }: { cap: CapType }) {
 
 export function PanelLata() {
   const t = useT();
-  const { s } = useMesa();
+  const { s, sinPlantillas } = useMesa();
   const [ve, setVe] = useState<'chorro' | 'plantilla'>(s.stencil === 'none' ? 'chorro' : 'plantilla');
+  if (sinPlantillas) return <Chorro />;
   return (
     <>
       <Opciones

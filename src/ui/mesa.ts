@@ -8,6 +8,8 @@ export interface Mesa {
   hace(a: Accion): void;
   enCine: boolean;
   remoto: boolean;
+  /** En un evento que no las deja usar. */
+  sinPlantillas?: boolean;
 }
 export const MesaCtx = createContext<Mesa>(null as never);
 export const useMesa = () => useContext(MesaCtx);

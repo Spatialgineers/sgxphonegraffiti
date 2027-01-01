@@ -198,3 +198,6 @@
 .caida h2{margin:0;font:700 clamp(1.6rem,7vw,2.4rem)/1.3 var(--f-vol);text-transform:uppercase}
 .pareja.preset:not([style]){grid-template-columns:minmax(0,1fr) 48px}
 .cuenta .op{display:inline-flex;align-items:center;gap:8px}
+.mando__queda{font:700 1.25rem/1 var(--f-cifra);font-variant-numeric:tabular-nums}
+.mando__queda[data-poco=true]{color:var(--alerta)}
+.portada__kiosko{display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px;color:var(--cian);font:600 .9375rem/1.2 var(--f-hud)}

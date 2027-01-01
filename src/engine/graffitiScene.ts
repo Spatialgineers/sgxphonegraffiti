@@ -1316,6 +1316,16 @@ export class GraffitiSceneEngine {
     this.emitTelemetry(true);
   }
 
+  /** Todo en blanco y sin historia: el turno que sigue no puede deshacer hasta la obra del anterior. */
+  public enBlanco() {
+    this.stopReplay();
+    this.stopExternalSpray();
+    this.taller.pieza.carga([]);
+    this.taller.aire.carga([]);
+    this.sprayEngine.olvida();
+    this.emitTelemetry(true);
+  }
+
   /** Guarda el muro cuando la persona descansa un momento, no en cada trazo. */
   private apuntaMuro() {
     window.clearTimeout(this.guardaMuroEn);

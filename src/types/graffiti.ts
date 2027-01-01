@@ -458,7 +458,7 @@ export const DEFAULT_SPRAY_SETTINGS: SpraySettings = {
   exportSeal: true,
 };
 
-export const ACCIONES = ['undo', 'redo', 'clear', 'shake', 'export', 'toggle_ar', 'replay', 'load_demo', 'toggle_stencil_lock', 'center_stencil', 'reset_view'] as const;
+export const ACCIONES = ['undo', 'redo', 'clear', 'shake', 'export', 'toggle_ar', 'replay', 'load_demo', 'toggle_stencil_lock', 'center_stencil', 'reset_view', 'otra_pieza', 'termina'] as const;
 export type Accion = (typeof ACCIONES)[number];
 
 export type PeerMessage =
@@ -484,4 +484,9 @@ export type PeerMessage =
       canPressure: number;
       replaying: boolean;
       manos: boolean;
-    };
+      /** En un evento: lo que le queda al turno en segundos (null, sin reloj) y qué deja cambiar. */
+      kiosko?: { queda: number | null; plantillas: boolean };
+    }
+  /** En un evento, al terminar: la foto, y el teléfono suelta la lata. */
+  | { type: 'foto'; datos: ArrayBuffer; pieza: string; evento: string; enlace: string }
+  | { type: 'adios' };

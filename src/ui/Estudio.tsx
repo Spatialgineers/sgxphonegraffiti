@@ -3,16 +3,15 @@ import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { abreAlmacen, useAlmacen } from '../almacen/almacen';
 import { leeAzar } from '../almacen/azar';
 import { deAhora } from '../almacen/indice';
-import { AerosolAudioEngine } from '../engine/audioEngine';
-import { GraffitiSceneEngine } from '../engine/graffitiScene';
 import { alEscoger } from '../estudio/ajustes';
-import { alTrazo, cambia, elMotor, gira, hace, monta, nombreDeObra, pon, suena, useEstudio, type PanelId } from '../estudio/estudio';
+import { cambia, elMotor, gira, hace, nombreDeObra, pon, suena, useEstudio, type PanelId } from '../estudio/estudio';
 import { abreNubeEstudio } from '../estudio/nube';
 import { vigilaVersion } from '../estudio/version';
 import { getT, ponLang, useLang, useT } from '../i18n';
 import { abrePase } from '../pase/pase';
 import { Avisos, Filtros } from './Avisos';
 import { useManos } from './Manos';
+import { useMotor } from './motor';
 import { MesaCtx } from './mesa';
 import { PanelConecta } from './PanelConecta';
 import { PanelColor, PanelEscena, PanelLata, PanelPieza } from './Paneles';
@@ -75,54 +74,6 @@ function useEstado(): { texto: string; alerta: boolean } {
   if (manos) return manosEstado === 'listo' ? { texto: manosN ? t.eManos(manosN) : t.eNoMano, alerta: !manosN } : { texto: manosEstado === 'falla' ? t.camFalla.split('.')[0] : t.camCarga, alerta: true };
   if (enlace.conectado) return { texto: enlace.rol === 'palette_only' ? t.ePaleta : t.eTel, alerta: false };
   return { texto: mueve ? t.eMueve : t.eListo, alerta: false };
-}
-
-/** Monta el motor y le dice cuánto tapan los paneles. */
-function useMotor(hueco: React.RefObject<HTMLDivElement | null>) {
-  const lienzo = useRef<HTMLDivElement>(null);
-  const [perdido, setPerdido] = useState(false);
-  if (perdido) throw new Error(getT().sinDibujo);
-  useEffect(() => {
-    const caja = lienzo.current!;
-    const audio = new AerosolAudioEngine();
-    const motor = new GraffitiSceneEngine(caja, useEstudio.getState().s, {
-      onTelemetry: (tele) => cambia({ tele }),
-      onSprayAudio: (va, s, fuerza) => audio.updateSpray(va, s.capType, s.pressure * fuerza),
-      onReplayComplete: () => {
-        audio.playReward();
-        avisa(getT().cineFin);
-      },
-      onPieza: (pieza) => cambia({ pieza }),
-      onSitio: (sitio) => cambia({ sitio }),
-      onTrazo: alTrazo,
-    });
-    monta(motor, audio);
-    // Si el equipo suelta el dibujo y no vuelve en cinco segundos, se dice.
-    let suelto = 0;
-    const alPerder = (e: Event) => (e.preventDefault(), (suelto = window.setTimeout(() => setPerdido(true), 5000)));
-    const alVolver = () => clearTimeout(suelto);
-    caja.addEventListener('webglcontextlost', alPerder, true);
-    caja.addEventListener('webglcontextrestored', alVolver, true);
-    const mide = () => {
-      const a = caja.getBoundingClientRect();
-      const b = hueco.current?.getBoundingClientRect();
-      if (a.width && b?.width) motor.ponMargen({ arriba: b.top - a.top, izquierda: b.left - a.left, derecha: a.right - b.right, abajo: a.bottom - b.bottom });
-    };
-    const ojo = new ResizeObserver(mide);
-    ojo.observe(caja);
-    if (hueco.current) ojo.observe(hueco.current);
-    mide();
-    return () => {
-      ojo.disconnect();
-      clearTimeout(suelto);
-      caja.removeEventListener('webglcontextlost', alPerder, true);
-      caja.removeEventListener('webglcontextrestored', alVolver, true);
-      monta(null, null);
-      motor.dispose();
-      audio.dispose();
-    };
-  }, [hueco]);
-  return lienzo;
 }
 
 export default function Estudio() {

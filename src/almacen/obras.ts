@@ -1,5 +1,6 @@
 import type { RecordedDab } from '../types/graffiti';
 import type { Trazo } from '../pintura/pintura3d';
+import { enKiosko } from '../kiosko/modo';
 
 /**
  * Las obras viven en el equipo de la persona (IndexedDB): un registro por trazo
@@ -11,6 +12,8 @@ type Fila = Trazo & { pieza: string };
 
 let abierta: Promise<IDBDatabase | null> | null = null;
 function abre(): Promise<IDBDatabase | null> {
+  // En un evento no se guarda la obra de nadie, ni sale la de quien montó el equipo.
+  if (enKiosko) return Promise.resolve(null);
   abierta ??= new Promise((si) => {
     try {
       const r = indexedDB.open('sgx-rffiti', 1);

@@ -56,6 +56,7 @@ public/models/sgx/stage.glb
 public/models/sgx/story.glb
 public/models/sgx/synthesize.glb
 public/models/sgx/system.glb
+public/sw-kiosko.js
 public/textures/sgx/circuito-futurista.png
 public/textures/sgx/engranajes-sgx.png
 public/textures/sgx/etch-circuito.png
@@ -100,6 +101,14 @@ src/firebase.ts
 src/hooks/useHandTracker.ts
 src/i18n.ts
 src/insiste.ts
+src/kiosko/Ajustes.tsx
+src/kiosko/Foto.tsx
+src/kiosko/Kiosko.tsx
+src/kiosko/config.ts
+src/kiosko/kiosko.css
+src/kiosko/kiosko.ts
+src/kiosko/modo.ts
+src/kiosko/textos.ts
 src/main.tsx
 src/pase/misiones.ts
 src/pase/pase-sgx.d.mts
@@ -123,6 +132,7 @@ src/ui/Portada.tsx
 src/ui/Red.tsx
 src/ui/Sello.tsx
 src/ui/mesa.ts
+src/ui/motor.ts
 src/ui/piezas.tsx
 src/ui/toast.ts
 src/vite-env.d.ts

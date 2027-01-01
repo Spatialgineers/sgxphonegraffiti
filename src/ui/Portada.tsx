@@ -1,4 +1,4 @@
-import { Hand, Pointer, Smartphone, SprayCan, X } from 'lucide-react';
+import { Hand, Pointer, Presentation, Smartphone, SprayCan, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { cambia } from '../estudio/estudio';
 import { abreEnlace } from '../estudio/telefono';
@@ -48,6 +48,10 @@ export function Portada({ alCerrar }: { alCerrar: () => void }) {
             {t.pTel}
           </button>
         </div>
+        <a className="portada__kiosko" href="?kiosko">
+          <Presentation className="ico" aria-hidden="true" />
+          {t.pKiosko}
+        </a>
       </div>
     </dialog>
   );

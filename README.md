@@ -17,6 +17,7 @@ npm start        # lo que corre en producción
 - **Muro:** 17 superficies, seis de ellas de Puerto Rico (encalado, casa criolla, zinc, muralla, adoquín).
 - **Aire:** trazos que flotan.
 - **Lata:** seis válvulas, presión que baja y se recupera agitando, goteo que corre por la forma de la pieza, plantillas que se proyectan, simetría.
+- **Modo kiosko, para eventos:** `?kiosko`. Turnos con reloj, pantalla de espera que se pinta sola, y la foto al teléfono de quien pintó. Cómo se monta: `KIOSKO.md`.
 - **Lugares:** los ocho escenarios del SGX Almacén (Viejo San Juan, El Barrio, La Muralla, El Batey, La Playa, La Montaña, El Yucayeque y El Cañaveral), La Plaza y el Guild Hall.
 - **Caretas y cemíes:** los del generador oficial de Brawlrikua, y con «Nueva al azar» sale una que no estaba. La semilla va en su id (`careta-azar-8231`): con la misma sale la misma, así que `?pieza=careta-azar-8231` la abre donde sea. Son diseños para un juego; no copian la careta de ningún artesano ni son piezas arqueológicas.
 - **Teléfono:** escanea el código y el teléfono es la lata (giroscopio o dedo) o la paleta.
@@ -34,6 +35,8 @@ Atajos: `B` pinta, `V` mueve, `R` centra, `Z` / `⇧Z` deshace y rehace, `←` `
 | `src/pintura` | El spray: cada partícula es un rayo contra la malla. Trazos, historial, plantillas, material |
 | `src/almacen` | La lista en vivo del Almacén, cómo se carga una pieza y dónde se guardan las obras (IndexedDB) |
 | `src/firebase.ts`, `src/estudio/nube.ts` | La cuenta de Google, una sola para el SGX Pass y los presets; y los presets en la base de esta app. Firebase baja solo cuando hace falta |
+| `src/kiosko` | El modo de eventos: `config.ts` (ajustes y reloj, sin pantalla), `kiosko.ts` (los turnos) y sus pantallas |
+| `public/sw-kiosko.js` | Guarda lo que se baja por si se cae el internet. Solo se instala en el kiosko, y se quita al salir |
 | `src/escena` | El fondo donde se para la obra (`fondo.ts`) y el batey de reserva por si no hay conexión (`lugares.ts`) |
 | `src/almacen/escenarios` | El cargador de escenarios del Almacén, ya compilado. No se edita: lo trae `herramientas/trae-escenarios.mjs` |
 | `src/almacen/azar.ts` | Las caretas y los cemíes al azar: la receta de cada semilla y el taller que los hace |
