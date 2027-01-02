@@ -24,6 +24,7 @@ Varios equipos iguales: **Copiar el enlace de estos ajustes** y ábrelo en los d
 - Cada turno empieza en blanco: no se puede deshacer hasta la obra de otra persona.
 - **El teléfono:** el QR cambia en cada turno. Con uno viejo no se entra, y mientras alguien pinta no entra otro.
 - **La foto** va directo de la pantalla al teléfono. Si la red no los deja hablarse, pasa por nuestro servidor, que no la guarda. Se puede recoger hasta 3 minutos después.
+- **Seguir pintando:** la obra viaja detrás de la foto. Si la persona toca el botón, se guarda en su teléfono y sigue donde la dejó, pieza o muro. Si no lo toca, no se guarda nada.
 - **El SGX Pass** se abre en el teléfono de la persona, nunca en la pantalla del evento. La cuenta de quien montó el equipo no se usa.
 - El conteo de turnos y fotos de hoy está al final de los ajustes, y vive solo en ese equipo.
 

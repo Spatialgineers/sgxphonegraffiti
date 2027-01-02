@@ -464,17 +464,8 @@ export type Accion = (typeof ACCIONES)[number];
 export type PeerMessage =
   | { type: 'state'; state: Partial<SpraySettings> }
   | { type: 'role'; role: PhoneRole }
-  | { type: 'calibrate'; alpha: number; beta: number; gamma: number }
-  | {
-      type: 'imu';
-      alpha: number;
-      beta: number;
-      gamma: number;
-      isSpraying: boolean;
-      pressureMod?: number;
-    }
-  /** El dedo en el teléfono, de −1 a 1 en la vista. */
-  | { type: 'pad'; x: number; y: number; isSpraying: boolean }
+  /** A dónde apunta el teléfono, de −1 a 1 en la vista. `lata`: con el movimiento, no con el dedo. */
+  | { type: 'pad'; x: number; y: number; isSpraying: boolean; lata?: boolean }
   | { type: 'action'; action: Accion }
   | {
       type: 'host_sync';
@@ -488,5 +479,6 @@ export type PeerMessage =
       kiosko?: { queda: number | null; plantillas: boolean };
     }
   /** En un evento, al terminar: la foto, y el teléfono suelta la lata. */
-  | { type: 'foto'; datos: ArrayBuffer; pieza: string; evento: string; enlace: string }
+  | { type: 'foto'; datos: ArrayBuffer; pieza: string; evento: string; enlace: string; /** detrás viene la obra */ obra: boolean }
+  | { type: 'obra'; i: number; de: number; datos: ArrayBuffer }
   | { type: 'adios' };

@@ -1,10 +1,12 @@
 import { Box, Camera, Clapperboard, Crosshair, Hand, Mountain, Palette, Play, Redo2, Smartphone, SprayCan, Trash2, Undo2, Vibrate, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type PointerEvent as PE } from 'react';
 import { abreAlmacen } from '../almacen/almacen';
+import { Apunta } from '../estudio/apunta';
 import { llama, type Conexion } from '../estudio/linea';
 import { ponLang, useLang, useT } from '../i18n';
 import { enReloj } from '../kiosko/config';
 import { TuFoto, type Carta } from '../kiosko/Foto';
+import { recoge } from '../kiosko/obra';
 import { useTk } from '../kiosko/textos';
 import { nombreColor } from '../pintura/paletas';
 import { DEFAULT_SPRAY_SETTINGS, type Accion, type PeerMessage, type PhoneRole, type SpraySettings } from '../types/graffiti';
@@ -66,7 +68,7 @@ function useEnlace(host: string, rol: PhoneRole | null) {
           vivo = false;
           setFin(m.type === 'foto' ? m : 'adios');
           vibra([40, 60, 40]);
-          return c.close();
+          return m.type === 'foto' ? recoge(c, m) : c.close();
         }
         if (m?.type !== 'host_sync') return;
         // Lo que la persona está moviendo aquí no se lo pisa el eco de la pantalla.
@@ -197,7 +199,7 @@ export default function Mando({ host }: { host: string }) {
   const tk = useTk();
   const enEvento = h.kiosko;
   const tiraRef = useRef(false);
-  const giro = useRef({ alpha: 0, beta: 0, gamma: 0, hay: false });
+  const giro = useRef({ va: new Apunta(), hay: false });
   const punto = useRef<HTMLElement>(null);
 
   useEffect(() => void abreAlmacen(), []);
@@ -211,26 +213,34 @@ export default function Mando({ host }: { host: string }) {
     setTira(si);
     if (si) vibra(18);
     // Al soltar, se avisa ya: no se espera a que el sensor vuelva a hablar.
-    const g = giro.current;
-    if (modo === 'mover' && g.hay) manda({ type: 'imu', alpha: g.alpha, beta: g.beta, gamma: g.gamma, isSpraying: si });
+    const { va, hay } = giro.current;
+    if (modo === 'mover' && hay) manda({ type: 'pad', x: va.x, y: va.y, isSpraying: si, lata: true });
   };
 
-  // La lata: apunta con el giroscopio y se agita de verdad.
+  // La lata: apunta con lo que se gira y lo que se mueve, y se agita de verdad.
   useEffect(() => {
     if (rol !== 'can_and_palette' || modo !== 'mover') return;
     let ultimo = 0;
     let agito = 0;
+    let antes = 0;
+    const { va } = giro.current;
+    va.centra();
     const alGirar = (e: DeviceOrientationEvent) => {
       if (e.alpha === null || e.beta === null || e.gamma === null) return;
-      giro.current = { alpha: e.alpha, beta: e.beta, gamma: e.gamma, hay: true };
+      giro.current.hay = true;
+      // `window.orientation` es la que dice la verdad en iPhone y iPad.
+      va.gira(e.alpha, e.beta, e.gamma, (window.orientation as number | undefined) ?? screen.orientation?.angle ?? 0);
       const ahora = performance.now();
       if (ahora - ultimo < 16) return;
       ultimo = ahora;
-      manda({ type: 'imu', alpha: e.alpha, beta: e.beta, gamma: e.gamma, isSpraying: tiraRef.current });
+      manda({ type: 'pad', x: va.x, y: va.y, isSpraying: tiraRef.current, lata: true });
     };
     const alMover = (e: DeviceMotionEvent) => {
       const a = e.accelerationIncludingGravity;
       const ahora = performance.now();
+      const s = e.acceleration;
+      if (s && s.x !== null) va.empuja([s.x, s.y ?? 0, s.z ?? 0], a && [a.x ?? 0, a.y ?? 0, a.z ?? 0], (ahora - antes) / 1000);
+      antes = ahora;
       if (!a || Math.hypot(a.x ?? 0, a.y ?? 0, a.z ?? 0) < 24 || ahora - agito < 850) return;
       agito = ahora;
       vibra([25, 45, 25]);
@@ -402,10 +412,11 @@ export default function Mando({ host }: { host: string }) {
                         <SprayCan aria-hidden="true" />
                         <span>{tira ? t.tSuelta : t.tAprieta}</span>
                       </button>
-                      <button type="button" className="cut op ancho" onClick={() => (vibra(20), giro.current.hay && manda({ type: 'calibrate', alpha: giro.current.alpha, beta: giro.current.beta, gamma: giro.current.gamma }))}>
+                      <button type="button" className="cut op ancho" onClick={() => (vibra(20), giro.current.va.centra(), avisa(t.calibrado))}>
                         <Crosshair className="ico" aria-hidden="true" />
                         {t.tCentro}
                       </button>
+                      <p className="nota lata__nota">{t.tMoverNota}</p>
                     </>
                   ) : (
                     <div

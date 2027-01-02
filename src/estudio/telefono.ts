@@ -27,19 +27,21 @@ let anfitrion: Anfitrion | null = null;
 export const ponAnfitrion = (a: Anfitrion | null) => void (anfitrion = a);
 
 /** Le dice algo al teléfono y lo suelta. */
-export function sueltaTelefono(m: PeerMessage): void {
+export function sueltaTelefono(m: PeerMessage, tras?: (c: Conexion) => void): void {
   const c = con;
   con = null;
   clearTimeout(vigia);
   elMotor()?.stopExternalSpray();
   enlace({ conectado: false });
-  if (c) despide(c, m);
+  if (c) despide(c, m, tras);
 }
-export function despide(c: Conexion, m: PeerMessage): void {
+/** `tras`: lo que se manda detrás, sin prisa. */
+export function despide(c: Conexion, m: PeerMessage, tras?: (c: Conexion) => void): void {
   const di = () => {
     c.send(m);
+    tras?.(c);
     // El teléfono cierra cuando lo recibió. Si no contesta, se cierra aquí.
-    setTimeout(() => c.close(), 20000);
+    setTimeout(() => c.close(), tras ? 90000 : 20000);
   };
   if (c.open) di();
   else c.on('open', di);
@@ -94,19 +96,9 @@ function obedece(m: PeerMessage): void {
   } else if (m.type === 'action') {
     anfitrion?.toca();
     if (ACCIONES.includes(m.action) && !anfitrion?.manda(m.action)) hace(m.action);
-  } else if (m.type === 'calibrate') {
-    if (![m.alpha, m.beta, m.gamma].every(Number.isFinite)) return;
-    motor?.calibrateImu(m.alpha, m.beta, m.gamma);
-    avisa(getT().calibrado);
-  } else if (m.type === 'imu' || m.type === 'pad') {
-    if (lee().manos) return;
-    if (m.type === 'imu') {
-      if (![m.alpha, m.beta, m.gamma].every(Number.isFinite)) return;
-      motor?.updateFromPhoneImu(m.alpha, m.beta, m.gamma, m.isSpraying === true, 1);
-    } else {
-      if (![m.x, m.y].every(Number.isFinite)) return;
-      motor?.updateFromPad(m.x, m.y, m.isSpraying === true);
-    }
+  } else if (m.type === 'pad') {
+    if (lee().manos || ![m.x, m.y].every(Number.isFinite)) return;
+    motor?.updateFromPad(m.x, m.y, m.isSpraying === true, m.lata === true);
     // Si el teléfono se apaga con el dedo puesto, la lata no se queda tirando.
     clearTimeout(vigia);
     if (m.isSpraying) anfitrion?.toca();

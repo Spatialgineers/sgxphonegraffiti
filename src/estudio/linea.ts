@@ -31,17 +31,17 @@ export const enPrevia = (() => {
 export const paraElTelefono = enPrevia ? PUBLICADA : `${location.origin}${location.pathname}`;
 const PUENTE = new URL('puente', paraElTelefono);
 
-/* ---- el sobre: lo único que no cabe en JSON es la foto ---- */
+/* ---- el sobre: lo único que no cabe en JSON son la foto y la obra ---- */
 const a64 = (b: ArrayBuffer): string => {
   const u = new Uint8Array(b);
   let s = '';
   for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
   return btoa(s);
 };
-export const empaca = (m: PeerMessage): unknown => (m.type === 'foto' ? { ...m, datos: a64(m.datos) } : m);
+export const empaca = (m: PeerMessage): unknown => (m.type === 'foto' || m.type === 'obra' ? { ...m, datos: a64(m.datos) } : m);
 export const desempaca = (x: unknown): PeerMessage => {
   const m = x as PeerMessage & { datos?: unknown };
-  if (m?.type === 'foto' && typeof m.datos === 'string') return { ...m, datos: Uint8Array.from(atob(m.datos), (c) => c.charCodeAt(0)).buffer } as PeerMessage;
+  if ((m?.type === 'foto' || m?.type === 'obra') && typeof m.datos === 'string') return { ...m, datos: Uint8Array.from(atob(m.datos), (c) => c.charCodeAt(0)).buffer } as PeerMessage;
   return m;
 };
 
@@ -181,10 +181,13 @@ class Tubo {
     }
     if (!this.cola.length || this.va) return;
     // Por HTTP, de viaje en viaje: cada uno lleva todo lo que se juntó.
-    const lote = this.cola.splice(0).map((x) => x.replace(/^~/, ''));
+    let n = 0;
+    let peso = 0;
+    while (n < this.cola.length && (!n || peso + this.cola[n].length < 600_000)) peso += this.cola[n++].length;
+    const lote = this.cola.splice(0, n).map((x) => x.replace(/^~/, ''));
     this.va = 1;
     void fetch(this.url('/di'), { method: 'POST', body: lote.join('\n'), keepalive: lote.join('').length < 50000 })
-      .then((r) => r.status === 410 && this.otra('nosala'), () => this.cola.unshift(...lote.filter((x) => !/"type":"(imu|pad)"/.test(x))))
+      .then((r) => r.status === 410 && this.otra('nosala'), () => this.cola.unshift(...lote.filter((x) => !/"type":"pad"/.test(x))))
       .finally(() => {
         this.va = 0;
         setTimeout(() => this.vacia(), 15);
@@ -199,7 +202,6 @@ class Tubo {
     setTimeout(() => this.suelta(), 400);
   }
 }
-const suelto = (m: PeerMessage) => (m.type === 'imu' || m.type === 'pad') && m.isSpraying === true;
 const nuevoId = (): string => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
 
 /* ================ directo ================ */
@@ -323,6 +325,14 @@ export function llama(host: string, metadata: Record<string, unknown>): Conexion
   let peer: Peer | null = null;
   let tubo: Tubo | null = null;
   let vivo = true;
+  /** Por dónde apunta, mientras no cambie el gatillo: si la red va lenta, basta con lo último. */
+  let tiraba = false;
+  const suelto = (m: PeerMessage) => {
+    if (m.type !== 'pad') return false;
+    const igual = m.isSpraying === tiraba;
+    tiraba = m.isSpraying;
+    return igual;
+  };
   /** Por dónde ya se sabe que no. Cuando no queda ninguno, se cierra. */
   const no = { directo: false, puente: false };
   const l = new Linea(metadata, 'directo', { send: (m) => gana?.send(m), close: () => cierra() });

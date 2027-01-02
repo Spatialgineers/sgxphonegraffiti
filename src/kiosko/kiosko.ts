@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { esDelAlmacen, DEFAULT_SPRAY_SETTINGS, type SpraySettings } from '../types/graffiti';
 import { cambia, elMotor, nombreDeObra, pon, ponManos, suena, useEstudio } from '../estudio/estudio';
 import { enmarca } from '../estudio/foto';
+import { empaca as empacaObra, mandaObra } from './obra';
 import { paraElTelefono } from '../estudio/linea';
 import { abreEnlace, cuenta, despide, ponAnfitrion, sueltaTelefono } from '../estudio/telefono';
 import { ponLang } from '../i18n';
@@ -153,6 +154,8 @@ interface Recuerdo {
   datos: ArrayBuffer;
   pieza: string;
   enlace: string;
+  /** Lo pintado, para seguirlo en el teléfono. */
+  obra: Promise<ArrayBuffer | null> | null;
   vence: number;
 }
 /** Solo en la memoria de esta pantalla, y tres minutos: lo que tarda alguien en escanear. */
@@ -163,6 +166,8 @@ async function retrata(): Promise<{ blob: Blob; r: Recuerdo } | null> {
   const motor = elMotor();
   if (!motor) return null;
   const { s, archivo } = e();
+  const obra = motor.obraParaLlevar().then((o) => o && empacaObra(o));
+  obra.catch(() => undefined);
   const cruda = motor.retrata(null);
   // De pie y con la pieza grande, como se ve en un teléfono. El muro sí sale a lo ancho.
   const de = s.canvasMode === 'asset3d' ? 0.8 : Math.max(0.8, cruda.width / cruda.height);
@@ -177,10 +182,11 @@ async function retrata(): Promise<{ blob: Blob; r: Recuerdo } | null> {
   await enmarca(out, pieza, k().cfg.evento);
   const blob = await new Promise<Blob | null>((si) => out.toBlob(si, 'image/jpeg', 0.9));
   if (!blob) return null;
-  const enlace = `${paraElTelefono}${s.canvasMode === 'asset3d' && esDelAlmacen(s.assetId) ? `?pieza=${s.assetId.slice(2)}` : ''}`;
-  return { blob, r: { datos: await blob.arrayBuffer(), pieza, enlace: k().cfg.pase ? enlace : '', vence: Date.now() + 180000 } };
+  const enlace = `${paraElTelefono}${s.canvasMode === 'wall' ? `?muro=${s.wallPreset}` : esDelAlmacen(s.assetId) ? `?pieza=${s.assetId.slice(2)}` : ''}`;
+  return { blob, r: { datos: await blob.arrayBuffer(), pieza, enlace: k().cfg.pase ? enlace : '', obra: k().cfg.pase ? obra : null, vence: Date.now() + 180000 } };
 }
-const carta = (r: Recuerdo) => ({ type: 'foto' as const, datos: r.datos, pieza: r.pieza, evento: k().cfg.evento, enlace: r.enlace });
+const carta = (r: Recuerdo) => ({ type: 'foto' as const, datos: r.datos, pieza: r.pieza, evento: k().cfg.evento, enlace: r.enlace, obra: !!r.obra });
+const detras = (r: Recuerdo) => (r.obra ? (c: Conexion) => void mandaObra(c, r.obra!) : undefined);
 
 let acabando = false;
 export async function termina(): Promise<void> {
@@ -199,7 +205,7 @@ export async function termina(): Promise<void> {
     if (!sale) return aEspera();
     for (const [c, f] of fotos) if (f.vence < Date.now()) fotos.delete(c);
     fotos.set(cola, sale.r);
-    if (e().enlace.conectado) sueltaTelefono(carta(sale.r));
+    if (e().enlace.conectado) sueltaTelefono(carta(sale.r), detras(sale.r));
     if (e().manos) ponManos(false);
     suena.premio();
     reloj.toco = Date.now();
@@ -213,6 +219,8 @@ export async function termina(): Promise<void> {
 const DEL_TELEFONO: (keyof SpraySettings)[] = ['color', 'secondaryColor', 'capType', 'size', 'pressure', 'scatter', 'dripIntensity', 'wallDistance', 'symmetry'];
 const PLANTILLA: (keyof SpraySettings)[] = ['stencil', 'stencilAngle', 'stencilScale', 'stencilLocked', 'customTagText'];
 
+const entrega = (c: Conexion, r?: Recuerdo) => (r && r.vence > Date.now() ? despide(c, carta(r), detras(r)) : despide(c, { type: 'adios' }));
+
 const anfitrion = {
   get cola() {
     return k().cola;
@@ -222,7 +230,7 @@ const anfitrion = {
     const t = String(m.t ?? '');
     if (m.foto) {
       const r = fotos.get(t);
-      despide(c, r && r.vence > Date.now() ? carta(r) : { type: 'adios' });
+      entrega(c, r);
       return false;
     }
     const { cfg, fase, cola } = k();
@@ -231,7 +239,7 @@ const anfitrion = {
     if (!vale) {
       // Volvió a buscar su foto con el enlace de la lata.
       const r = fotos.get(t);
-      despide(c, r && r.vence > Date.now() ? carta(r) : { type: 'adios' });
+      entrega(c, r);
       return false;
     }
     dueno = yo;

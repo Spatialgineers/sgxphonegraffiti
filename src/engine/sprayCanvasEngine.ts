@@ -105,8 +105,10 @@ export class SprayCanvasEngine {
   /** El muro como dos imágenes, para guardarlo. */
   public async retrata(): Promise<Muro | null> {
     const blob = (c: HTMLCanvasElement) => new Promise<Blob | null>((si) => c.toBlob(si, 'image/webp', 0.95));
+    const trazos = this.strokeCount;
+    const dabs = [...this.recordedDabs];
     const [pintura, brillo] = await Promise.all([blob(this.canvas), blob(this.emissiveCanvas)]);
-    return pintura && brillo ? { pintura, brillo, trazos: this.strokeCount, dabs: this.recordedDabs } : null;
+    return pintura && brillo ? { pintura, brillo, trazos, dabs } : null;
   }
 
   public async restaura(m: Muro): Promise<void> {

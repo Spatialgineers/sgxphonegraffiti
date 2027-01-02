@@ -10,6 +10,7 @@ import { vigilaVersion } from '../estudio/version';
 import { getT, useLang, useT } from '../i18n';
 import { abrePase } from '../pase/pase';
 import { Avisos, Filtros } from './Avisos';
+import { WALL_LIST } from '../types/graffiti';
 import { useManos } from './Manos';
 import { useMotor } from './motor';
 import { MesaCtx } from './mesa';
@@ -25,6 +26,11 @@ const PANELES: Record<PanelId, ComponentType> = { pieza: PanelPieza, lata: Panel
 /** Una pieza por enlace: ?pieza=careta-gallo */
 const pedida = new URLSearchParams(location.search).get('pieza');
 if (pedida && /^[a-z0-9-]{1,40}$/.test(pedida)) pon(alEscoger(`a:${deAhora(pedida)}`));
+/** El muro que alguien empezó en un kiosko: ?muro=pr_encalado */
+const muro = WALL_LIST.find((w) => w.id === new URLSearchParams(location.search).get('muro'));
+if (muro) pon({ canvasMode: 'wall', wallPreset: muro.id });
+// Viene a seguir lo suyo: directo a la obra, sin la bienvenida.
+if (new URLSearchParams(location.search).has('sigue')) cambia({ visto: true, panel: null });
 
 abrePase((m) => {
   avisa(`${getT().mision}: ${m[useLang.getState().lang]}`, { xp: m.xp });

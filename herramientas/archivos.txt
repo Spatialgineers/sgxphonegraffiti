@@ -91,6 +91,7 @@ src/engine/wallTextures.ts
 src/escena/fondo.ts
 src/escena/lugares.ts
 src/estudio/ajustes.ts
+src/estudio/apunta.ts
 src/estudio/estudio.ts
 src/estudio/foto.ts
 src/estudio/linea.ts
@@ -109,6 +110,7 @@ src/kiosko/config.ts
 src/kiosko/kiosko.css
 src/kiosko/kiosko.ts
 src/kiosko/modo.ts
+src/kiosko/obra.ts
 src/kiosko/textos.ts
 src/main.tsx
 src/pase/misiones.ts

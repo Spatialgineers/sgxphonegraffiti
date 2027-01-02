@@ -7,9 +7,7 @@ import {
   computeSymmetryPoints,
   createInitialFingerPinchState,
   detectFingerPinchGesture,
-  deviceEulerToQuaternion,
   hexToRgba,
-  raycastPhoneToWall,
   resolveStencilCenter,
 } from './sprayMath';
 
@@ -138,17 +136,4 @@ test('computeNozzlePhysics differentiates skinny, flare, and neon_uv caps', () =
   assert.ok(flare.baseRadiusPx > skinny.baseRadiusPx * 4);
   assert.equal(skinny.isEmissive, false);
   assert.equal(neon.isEmissive, true);
-});
-
-test('raycastPhoneToWall hits wall center at calibrated orientation and shifts on yaw/pitch', () => {
-  const baseInv = deviceEulerToQuaternion(30, 15, 0).invert();
-
-  const centerHit = raycastPhoneToWall(30, 15, 0, baseInv, 18, 28, 14);
-  assert.ok(centerHit !== null);
-  assert.ok(Math.abs(centerHit!.x) < 1e-4);
-  assert.ok(Math.abs(centerHit!.y) < 1e-4);
-
-  const yawHit = raycastPhoneToWall(45, 15, 0, baseInv, 18, 28, 14);
-  assert.ok(yawHit !== null);
-  assert.ok(Math.abs(yawHit!.x) > 3.0);
 });

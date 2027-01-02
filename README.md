@@ -55,6 +55,7 @@ Atajos: `B` pinta, `V` mueve, `R` centra, `Z` / `⇧Z` deshace y rehace, `←` `
 - `npm run archivos` renueva la lista con que el build nombra lo que no le llegó a AI Studio. Corre después de añadir o quitar archivos.
 - `node herramientas/copia-almacen.mjs` renueva la copia de la lista del Almacén que se usa sin conexión.
 - `node herramientas/minis.cjs` vuelve a sacar las miniaturas de `public/mini` (necesita Playwright y `npm run dev`).
+- **El teléfono como lata** (`src/estudio/apunta.ts`): suma lo que se inclina y lo que se mueve de sitio, contra la gravedad, así que da igual cómo se aguante. Mover de sitio sale del acelerómetro: coge bien un movimiento de la mano, pierde uno muy lento, y se va corriendo con el tiempo. Por eso el botón de centrar.
 - **El teléfono conecta de dos maneras** (`src/estudio/linea.ts`): directo, de equipo a equipo (PeerJS), y si en 2.5 segundos no abre, por el puente de nuestro servidor (`servidor/puente.ts`; WebSocket, o HTTP donde no lo dejen pasar). El puente pasa mensajes y no guarda nada.
 - Para probar el teléfono sin el servicio público de PeerJS: levanta un servidor `peer` y corre con `VITE_PEER_HOST=localhost VITE_PEER_PORT=9000`.
 

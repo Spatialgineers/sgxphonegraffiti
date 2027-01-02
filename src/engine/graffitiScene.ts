@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
 import { guardaMuro, traeMuro } from '../almacen/obras';
+import type { Obra } from '../kiosko/obra';
 import { esFondo, Fondo } from '../escena/fondo';
 import { Lugares, PISO } from '../escena/lugares';
 import { KEY_LIGHT } from '../pintura/material';
@@ -15,7 +16,6 @@ import {
   WallPreset,
 } from '../types/graffiti';
 import { SprayCanvasEngine } from './sprayCanvasEngine';
-import { raycastPhoneToWall, deviceEulerToQuaternion } from './sprayMath';
 import { Taller3D, type EstadoPieza, type Mira } from './taller3d';
 import {
   createWallTextureSet,
@@ -210,8 +210,6 @@ export class GraffitiSceneEngine {
   private canPos = new THREE.Vector3(0, -1.2, 5.5);
   private targetCanQuat = new THREE.Quaternion();
 
-  private baseImuQuatInv = new THREE.Quaternion();
-  private hasImuCalibration = false;
 
   private targetCamPos = new THREE.Vector3(0, 0.55, 24.4);
   private targetControlsCenter = new THREE.Vector3(0, -0.1, 0);
@@ -1132,51 +1130,14 @@ export class GraffitiSceneEngine {
     this.fondo.pulsa();
   }
 
-  public calibrateImu(alpha: number, beta: number, gamma: number) {
-    this.baseImuQuatInv.copy(deviceEulerToQuaternion(alpha, beta, gamma)).invert();
-    this.hasImuCalibration = true;
-    this.triggerFloorPulse('#00DDFF');
-  }
-
-  public updateFromPhoneImu(
-    alpha: number,
-    beta: number,
-    gamma: number,
-    isSpraying: boolean,
-    pressureMod = 1.0
-  ) {
-    if (!this.hasImuCalibration) {
-      this.baseImuQuatInv.copy(deviceEulerToQuaternion(alpha, beta, gamma)).invert();
-      this.hasImuCalibration = true;
-    }
-
-    const res = raycastPhoneToWall(
-      alpha,
-      beta,
-      gamma,
-      this.baseImuQuatInv,
-      this.settings.wallDistance,
-      WALL_W,
-      WALL_H
-    );
-
-    if (res) {
-      this.targetCanQuat.copy(res.quaternion);
-      this.apuntaExterno(0, res.x, res.y, THREE.MathUtils.mapLinear(this.settings.wallDistance, 8, 42, 1, -1));
-      if (!this.taller.en3D) this.targetHitPos.set(res.x, res.y, 0);
-    }
-
-    this.externalSpraying = isSpraying;
-    this.externalPressure = pressureMod;
-  }
-
-  /** El dedo en el teléfono: `x` y `y` de −1 a 1 en lo que se ve de la obra. */
-  public updateFromPad(x: number, y: number, isSpraying: boolean) {
+  /** El teléfono, con el dedo o como lata: `x` y `y` de −1 a 1 en lo que se ve de la obra. */
+  public updateFromPad(x: number, y: number, isSpraying: boolean, lata = false) {
     const px = THREE.MathUtils.clamp(x, -1, 1);
     const py = THREE.MathUtils.clamp(y, -1, 1);
     this.apuntaExterno(0, px * WALL_W * 0.44, py * WALL_H * 0.46, THREE.MathUtils.mapLinear(this.settings.wallDistance, 8, 42, 1, -1));
     if (!this.taller.en3D) this.targetHitPos.set(px * (WALL_W / 2 - 0.2), py * (WALL_H / 2 - 0.2), 0);
-    this.targetCanQuat.identity();
+    if (lata) this.targetCanQuat.setFromEuler(_euler.set(py * 0.35, -px * 0.5, 0, 'YXZ'));
+    else this.targetCanQuat.identity();
     this.externalSpraying = isSpraying;
     this.externalPressure = 1;
   }
@@ -1336,6 +1297,15 @@ export class GraffitiSceneEngine {
       if (!this.sprayEngine.getStrokeCount()) void guardaMuro(null);
       else void this.sprayEngine.retrata().then((m) => m && guardaMuro(m));
     }, 1200);
+  }
+
+  /** La obra que se está viendo, para llevársela. Se coge ya: lo que pase después en la pantalla no la cambia. */
+  public async obraParaLlevar(): Promise<Obra | null> {
+    const { canvasMode, assetId, wallPreset } = this.settings;
+    if (canvasMode === 'asset3d') return assetId === 'custom_model' ? null : { en: 'pieza', pieza: assetId, trazos: [...this.taller.obra.lista] };
+    if (canvasMode !== 'wall') return null;
+    const obra = await this.sprayEngine.retrata();
+    return obra && { en: 'muro', muro: wallPreset, obra };
   }
 
   /** La foto: la escena centrada, sin latas ni guías. El marco lo pone la interfaz. */
