@@ -1,6 +1,6 @@
-import { Copy, ExternalLink, Hand, Play, Smartphone } from 'lucide-react';
+import { Copy, ExternalLink, Hand, Play, Pointer, Presentation, Smartphone, type LucideIcon } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { cambia, gesto, ponManos, useEstudio } from '../estudio/estudio';
+import { cambia, gesto, ponManos, useEstudio, type Modo } from '../estudio/estudio';
 import { abreEnlace, enlaceDelMando } from '../estudio/telefono';
 import { nombreDe, useLang, useT } from '../i18n';
 import { GESTURE_ACTION_LIST, GESTURE_PRESETS, type FingerGestureSlot, type GestureAction } from '../types/graffiti';
@@ -8,22 +8,66 @@ import { useMesa } from './mesa';
 import { Cab, Interruptor, Opciones } from './piezas';
 import { avisa } from './toast';
 
-export function PanelConecta() {
+/** Con qué se pinta, y el kiosko para eventos. El que está puesto lleva su luz. */
+export function PanelModos() {
   const t = useT();
-  const conecta = useEstudio((e) => e.conecta);
+  const modo = useEstudio((e) => e.modo);
+  const conectado = useEstudio((e) => e.enlace.conectado);
+  const manos = useEstudio((e) => e.manos);
+  const puesto: Modo = manos ? 'manos' : conectado ? 'telefono' : 'dedo';
+  const modos: [Modo, LucideIcon, string][] = [
+    ['dedo', Pointer, t.moDedo],
+    ['telefono', Smartphone, t.telefono],
+    ['manos', Hand, t.manos],
+    ['kiosko', Presentation, t.moKiosko],
+  ];
+  const escoge = (v: Modo) => {
+    cambia({ modo: v });
+    if (v === 'telefono') abreEnlace();
+    if (v === 'dedo' && manos) ponManos(false);
+  };
   return (
     <>
-      <Opciones
-        label={t.kConecta}
-        value={conecta}
-        onChange={(v) => cambia({ conecta: v })}
-        options={[
-          { value: 'telefono', label: t.telefono },
-          { value: 'manos', label: t.manos },
-        ]}
-      />
-      {conecta === 'telefono' ? <Telefono /> : <Manos />}
+      <div className="grupo">
+        <Cab>{t.kModos}</Cab>
+        <div className="modos" role="group" aria-label={t.kModos}>
+          {modos.map(([v, Icono, a]) => (
+            <button key={v} type="button" className="cut op modo" data-modo={v} aria-pressed={modo === v} onClick={() => escoge(v)}>
+              <Icono className="ico" aria-hidden="true" />
+              <span>
+                <b>{a}</b>
+                {puesto === v && <small>{t.moPuesto}</small>}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {modo === 'telefono' ? <Telefono /> : modo === 'manos' ? <Manos /> : modo === 'kiosko' ? <Kiosko /> : <Dedo />}
     </>
+  );
+}
+
+function Dedo() {
+  const t = useT();
+  return (
+    <div className="grupo">
+      <Cab>{t.p1}</Cab>
+      <p>{t.p1b}</p>
+    </div>
+  );
+}
+
+function Kiosko() {
+  const t = useT();
+  return (
+    <div className="grupo">
+      <Cab>{t.moKiosko}</Cab>
+      <p>{t.moKioskoNota}</p>
+      <a className="cut acc modo__ir" href="?kiosko">
+        <Presentation className="ico" aria-hidden="true" />
+        {t.moKioskoAbre}
+      </a>
+    </div>
   );
 }
 
@@ -47,7 +91,7 @@ function Telefono() {
         </p>
       )}
       {(estado === 'apagado' || estado === 'falla') && (
-        <button type="button" className="cut acc" onClick={() => void abreEnlace()}>
+        <button type="button" className="cut acc" onClick={abreEnlace}>
           <Smartphone className="ico" aria-hidden="true" />
           {t.telAbre}
         </button>

@@ -1,6 +1,6 @@
 # Modo kiosko
 
-Para ferias, escuelas y activaciones. Se abre en https://sgxrffiti.ai.studio/?kiosko, o desde la ayuda de la app (el signo de pregunta), abajo.
+Para ferias, escuelas y activaciones. Se abre en https://sgxrffiti.ai.studio/?kiosko, o en la app: **Modos → Kiosko**.
 
 ## Montarlo
 
@@ -23,7 +23,7 @@ Varios equipos iguales: **Copiar el enlace de estos ajustes** y ábrelo en los d
 - Si nadie toca, pregunta «¿Sigues ahí?», cuenta 10 y pasa al próximo.
 - Cada turno empieza en blanco: no se puede deshacer hasta la obra de otra persona.
 - **El teléfono:** el QR cambia en cada turno. Con uno viejo no se entra, y mientras alguien pinta no entra otro.
-- **La foto** va directo de la pantalla al teléfono, sin pasar por un servidor. Se puede recoger hasta 3 minutos después.
+- **La foto** va directo de la pantalla al teléfono. Si la red no los deja hablarse, pasa por nuestro servidor, que no la guarda. Se puede recoger hasta 3 minutos después.
 - **El SGX Pass** se abre en el teléfono de la persona, nunca en la pantalla del evento. La cuenta de quien montó el equipo no se usa.
 - El conteo de turnos y fotos de hoy está al final de los ajustes, y vive solo en ese equipo.
 
@@ -31,4 +31,4 @@ Varios equipos iguales: **Copiar el enlace de estos ajustes** y ábrelo en los d
 
 El teléfono de lata y llevarse la foto. Sin internet se pinta con el dedo o con las manos, y al final la pantalla pide que le tiren una foto.
 
-**Pruébalo en el sitio antes de abrir,** con un teléfono en el Wi-Fi del evento y otro en datos: algunas redes de hoteles y escuelas no dejan que dos equipos se hablen.
+**Pruébalo en el sitio antes de abrir,** con un teléfono en el Wi-Fi del evento y otro en datos.

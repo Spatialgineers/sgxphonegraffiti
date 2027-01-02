@@ -1,5 +1,5 @@
-import { Brush, Box, Camera, CircleHelp, Eye, FlipHorizontal2, Hand, Mountain, Move3d, Palette, Pin, PinOff, Redo2, RotateCcw, RotateCw, Scan, SprayCan, Trash2, Undo2, Vibrate, Volume2, VolumeX, X, type LucideIcon } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { Brush, Box, Camera, Eye, FlipHorizontal2, LayoutGrid, Mountain, Move3d, Palette, Pin, PinOff, Redo2, RotateCcw, RotateCw, Scan, Settings, SprayCan, Trash2, Undo2, Vibrate, Volume2, VolumeX, X, type LucideIcon } from 'lucide-react';
+import { useEffect, useMemo, useRef, type ComponentType } from 'react';
 import { abreAlmacen, useAlmacen } from '../almacen/almacen';
 import { leeAzar } from '../almacen/azar';
 import { deAhora } from '../almacen/indice';
@@ -7,19 +7,20 @@ import { alEscoger } from '../estudio/ajustes';
 import { cambia, elMotor, gira, hace, nombreDeObra, pon, suena, useEstudio, type PanelId } from '../estudio/estudio';
 import { abreNubeEstudio } from '../estudio/nube';
 import { vigilaVersion } from '../estudio/version';
-import { getT, ponLang, useLang, useT } from '../i18n';
+import { getT, useLang, useT } from '../i18n';
 import { abrePase } from '../pase/pase';
 import { Avisos, Filtros } from './Avisos';
 import { useManos } from './Manos';
 import { useMotor } from './motor';
 import { MesaCtx } from './mesa';
-import { PanelConecta } from './PanelConecta';
+import { PanelAjustes } from './PanelAjustes';
+import { PanelModos } from './PanelModos';
 import { PanelColor, PanelEscena, PanelLata, PanelPieza } from './Paneles';
 import { Portada } from './Portada';
 import { Sello } from './Sello';
 import { avisa } from './toast';
 
-const PANELES: Record<PanelId, ComponentType> = { pieza: PanelPieza, lata: PanelLata, color: PanelColor, escena: PanelEscena, conecta: PanelConecta };
+const PANELES: Record<PanelId, ComponentType> = { pieza: PanelPieza, lata: PanelLata, color: PanelColor, escena: PanelEscena, modos: PanelModos, ajustes: PanelAjustes };
 
 /** Una pieza por enlace: ?pieza=careta-gallo */
 const pedida = new URLSearchParams(location.search).get('pieza');
@@ -84,7 +85,7 @@ export default function Estudio() {
   useAlmacen((a) => a.piezas); // el nombre de la pieza llega con la lista
   const nombre = nombreDeObra(s, archivo);
   const estado = useEstado();
-  const [portada, setPortada] = useState(!visto);
+  const portada = !visto;
   const hueco = useRef<HTMLDivElement>(null);
   const lienzo = useMotor(hueco);
   const { video, visor } = useManos();
@@ -107,7 +108,7 @@ export default function Estudio() {
     ['lata', SprayCan, t.kLata],
     ['color', Palette, t.kColor],
     ['escena', Mountain, t.kEscena],
-    ['conecta', Hand, t.kConecta],
+    ['modos', LayoutGrid, t.kModos],
   ];
   const Panel = panel && PANELES[panel];
   const enPieza = s.canvasMode === 'asset3d';
@@ -142,11 +143,9 @@ export default function Estudio() {
                 <button type="button" className="icono" aria-label={conSonido ? t.sonidoSi : t.sonidoNo} title={conSonido ? t.sonidoSi : t.sonidoNo} aria-pressed={conSonido} onClick={() => cambia({ suena: !conSonido })}>
                   {conSonido ? <Volume2 className="ico" /> : <VolumeX className="ico" />}
                 </button>
-                <button type="button" className="icono" aria-label={t.ayuda} title={t.ayuda} onClick={() => setPortada(true)}>
-                  <CircleHelp className="ico" />
-                </button>
-                <button type="button" className="icono idioma" aria-label={t.idioma} title={t.idioma} onClick={() => ponLang(lang === 'es' ? 'en' : 'es')}>
-                  {lang === 'es' ? 'EN' : 'ES'}
+                <button type="button" className="icono estado__aj" aria-label={t.kAjustes} title={t.kAjustes} data-t="ajustes" aria-expanded={panel === 'ajustes'} onClick={() => cambia({ panel: panel === 'ajustes' ? null : 'ajustes' })}>
+                  <Settings className="ico" aria-hidden="true" />
+                  <span>{t.kAjustes}</span>
                 </button>
               </>
             )}
@@ -233,7 +232,7 @@ export default function Estudio() {
           </div>
         </div>
 
-        <aside className="mazo" aria-label={teclas.find(([id]) => id === panel)?.[2]}>
+        <aside className="mazo" aria-label={panel === 'ajustes' ? t.kAjustes : teclas.find(([id]) => id === panel)?.[2]}>
           <div className="paneles">
             <div className="panel" ref={rollo} key={panel ?? 'nada'}>
               {Panel && <Panel />}
@@ -258,7 +257,7 @@ export default function Estudio() {
       </main>
       <div className="marco" aria-hidden="true" />
       <Filtros />
-      {portada && <Portada alCerrar={() => setPortada(false)} />}
+      {portada && <Portada />}
     </MesaCtx.Provider>
   );
 }

@@ -67,6 +67,7 @@ public/textures/sgx/red-de-energia-sgx.png
 public/textures/sgx/reticula-holodeck.png
 server.js
 server.ts
+servidor/puente.ts
 src/App.tsx
 src/almacen/almacen.ts
 src/almacen/azar.ts
@@ -92,9 +93,9 @@ src/escena/lugares.ts
 src/estudio/ajustes.ts
 src/estudio/estudio.ts
 src/estudio/foto.ts
+src/estudio/linea.ts
 src/estudio/nube.ts
 src/estudio/nubeSchema.ts
-src/estudio/peer.ts
 src/estudio/telefono.ts
 src/estudio/version.ts
 src/firebase.ts
@@ -126,7 +127,8 @@ src/ui/Avisos.tsx
 src/ui/Estudio.tsx
 src/ui/Mando.tsx
 src/ui/Manos.tsx
-src/ui/PanelConecta.tsx
+src/ui/PanelAjustes.tsx
+src/ui/PanelModos.tsx
 src/ui/Paneles.tsx
 src/ui/Portada.tsx
 src/ui/Red.tsx

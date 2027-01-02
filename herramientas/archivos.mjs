@@ -17,6 +17,7 @@ export function archivos(raiz) {
   };
   anda('src');
   anda('public');
+  anda('servidor');
   return sale.sort();
 }
 export const lista = () => (fs.existsSync(LISTA) ? fs.readFileSync(LISTA, 'utf8').trim().split('\n') : []);

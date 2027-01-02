@@ -19,7 +19,7 @@ GitHub `main` es la fuente de la verdad. AI Studio jala `main` y publica en Clou
 - **Reglas:** `firestore.rules`, para la base de esta app. Cuando cambian, se publican en la consola de Firebase, escogiendo esa base y no otra. Llevan las mismas listas que la app (lugares, muros, plantillas): al añadir uno, `npm test` avisa si falta en las reglas o en `firebase-blueprint.json`. Hasta que se publican, un preset con un lugar nuevo no se guarda.
 - **`firebase-applet-config.json`:** lo crea AI Studio y no se cambia a mano.
 - **`bun.lock`:** AI Studio lo sube a veces con `three` en 0.170. No cambia lo publicado, que sale de `package.json` (0.186, lo que piden los escenarios), pero se devuelve.
-- **Cloud Run:** cualquier número de instancias. El servidor no guarda nada en memoria.
+- **Cloud Run: máximo una instancia.** El puente entre el teléfono y la pantalla (`servidor/puente.ts`) lleva las salas en memoria: con dos instancias, cada uno puede caer en una distinta. No hay nada que perder al reiniciar; los equipos vuelven a entrar solos.
 - **Permisos de la vista previa:** cámara (`metadata.json`).
 
 ## La vista previa

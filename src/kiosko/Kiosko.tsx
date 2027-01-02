@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { abreAlmacen, useAlmacen } from '../almacen/almacen';
 import { cambia, gira, hace, nombreDeObra, pon, useEstudio } from '../estudio/estudio';
+import { paraElTelefono } from '../estudio/linea';
 import { enlaceDelMando } from '../estudio/telefono';
 import { nombreDe, ponLang, useLang } from '../i18n';
 import { nombreColor } from '../pintura/paletas';
@@ -250,7 +251,7 @@ function Final({ cfg, nombre }: { cfg: Config; nombre: string }) {
   const { foto, queda, con } = useKiosko();
   const { estado, id } = useEstudio((x) => x.enlace);
   if (!foto) return null;
-  const url = `${location.origin}${location.pathname}?foto=${encodeURIComponent(id)}&t=${foto.cola}`;
+  const url = `${paraElTelefono}?foto=${encodeURIComponent(id)}&t=${foto.cola}`;
   return (
     <div className="final">
       <figure>

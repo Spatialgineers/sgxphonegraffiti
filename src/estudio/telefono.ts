@@ -1,21 +1,20 @@
-import type { DataConnection, Peer } from 'peerjs';
 import { getT } from '../i18n';
 import { ACCIONES, type Accion, type PeerMessage, type SpraySettings } from '../types/graffiti';
 import { avisa } from '../ui/toast';
 import { limpia } from './ajustes';
-import { abrePeer } from './peer';
+import { atiende, paraElTelefono, type Conexion } from './linea';
 import { cambia, elMotor, entrada, hace, pon, useEstudio } from './estudio';
 
 /** La pantalla grande: espera al teléfono, le obedece y le cuenta cómo va todo. */
-let peer: Peer | null = null;
-let con: DataConnection | null = null;
+let linea: ReturnType<typeof atiende> | null = null;
+let con: Conexion | null = null;
 let vigia = 0;
 const lee = useEstudio.getState;
 
 /** En un evento, quién entra y qué puede cambiar lo decide el kiosko (src/kiosko/kiosko.ts). */
 export interface Anfitrion {
   /** true: es la lata de este turno. Si no, el kiosko ya le contestó. */
-  entra(c: DataConnection): boolean;
+  entra(c: Conexion): boolean;
   entro(): void;
   toca(): void;
   deja(p: Partial<SpraySettings>): Partial<SpraySettings>;
@@ -36,7 +35,7 @@ export function sueltaTelefono(m: PeerMessage): void {
   enlace({ conectado: false });
   if (c) despide(c, m);
 }
-export function despide(c: DataConnection, m: PeerMessage): void {
+export function despide(c: Conexion, m: PeerMessage): void {
   const di = () => {
     c.send(m);
     // El teléfono cierra cuando lo recibió. Si no contesta, se cierra aquí.
@@ -47,37 +46,22 @@ export function despide(c: DataConnection, m: PeerMessage): void {
 }
 const enlace = (p: Partial<ReturnType<typeof lee>['enlace']>) => cambia((s) => ({ enlace: { ...s.enlace, ...p } }));
 
-export const enlaceDelMando = (id: string) => `${location.origin}${location.pathname}?host=${encodeURIComponent(id)}${anfitrion ? `&t=${anfitrion.cola}` : ''}`;
+export const enlaceDelMando = (id: string) => `${paraElTelefono}?host=${encodeURIComponent(id)}${anfitrion ? `&t=${anfitrion.cola}` : ''}`;
 
-export async function abreEnlace(): Promise<void> {
-  if (peer || lee().enlace.estado === 'abriendo') return;
+export function abreEnlace(): void {
+  if (linea) return;
   enlace({ estado: 'abriendo' });
-  try {
-    const p = await abrePeer();
-    peer = p;
-    p.on('open', (id) => enlace({ id, estado: 'listo' }));
-    p.on('disconnected', () => !p.destroyed && setTimeout(() => !p.destroyed && p.disconnected && p.reconnect(), 2000));
-    p.on('error', (e) => {
-      // Si ya hay un teléfono conectado, que se caiga el servicio de enlace no importa.
-      if (con?.open || /peer-unavailable/.test(e.type)) return;
-      p.destroy();
-      peer = null;
-      enlace({ estado: 'falla' });
-    });
-    p.on('connection', recibe);
-  } catch {
-    enlace({ estado: 'falla' });
-  }
+  linea = atiende(recibe, (estado) => enlace({ id: linea?.id ?? '', estado }));
 }
 
-function recibe(c: DataConnection): void {
+function recibe(c: Conexion): void {
   if (anfitrion && !anfitrion.entra(c)) return;
   // El último que llega manda: así un teléfono que recargó la página vuelve a entrar.
   const viejo = con;
   con = c;
   viejo?.close();
   c.on('open', () => {
-    enlace({ conectado: true });
+    enlace({ conectado: true, por: c.por });
     avisa(getT().telSi);
     anfitrion?.entro();
     cuenta(true);

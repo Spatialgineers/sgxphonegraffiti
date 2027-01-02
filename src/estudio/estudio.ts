@@ -17,7 +17,10 @@ import { avisa } from '../ui/toast';
 import { alEscoger, limpia, RUEDA, siguiente } from './ajustes';
 import { enmarca, entrega } from './foto';
 
-export type PanelId = 'pieza' | 'lata' | 'color' | 'escena' | 'conecta';
+export type PanelId = 'pieza' | 'lata' | 'color' | 'escena' | 'modos' | 'ajustes';
+/** Con qué se pinta. El kiosko es otra pantalla: aquí solo se explica y se abre. */
+export type Modo = 'dedo' | 'telefono' | 'manos' | 'kiosko';
+export type Calidad = 'auto' | 'alta' | 'ligera';
 export type EstadoManos = 'apagado' | 'cargando' | 'listo' | 'falla';
 
 export interface Estudio {
@@ -42,8 +45,10 @@ export interface Estudio {
   manosN: number;
   /** Con las manos, ver el cuarto por la cámara detrás de la obra. */
   cuarto: boolean;
-  enlace: { id: string; estado: 'apagado' | 'abriendo' | 'listo' | 'falla'; conectado: boolean; rol: PhoneRole };
-  conecta: 'telefono' | 'manos';
+  enlace: { id: string; estado: 'apagado' | 'abriendo' | 'listo' | 'falla'; conectado: boolean; rol: PhoneRole; /** directo, o por el puente del servidor */ por: 'directo' | 'puente' };
+  /** El que se está viendo en el panel de Modos. */
+  modo: Modo;
+  calidad: Calidad;
 }
 
 const LLAVE = 'sgx.rffiti.estudio';
@@ -55,7 +60,7 @@ function guardado(): Partial<Estudio> {
     // El archivo de la persona y la cámara no vuelven solos.
     if (s.assetId === 'custom_model') Object.assign(s, alEscoger(DEFAULT_SPRAY_SETTINGS.assetId));
     if (s.wallPreset === 'ar_live') s.wallPreset = DEFAULT_SPRAY_SETTINGS.wallPreset;
-    return { s, suena: g.suena !== false, visto: g.visto === true, cuarto: g.cuarto !== false, azares: Array.isArray(g.azares) ? g.azares.filter((x: unknown) => typeof x === 'string' && leeAzar(x)).slice(0, 12) : [], gestos: { ...DEFAULT_GESTURE_BINDINGS, ...g.gestos } };
+    return { s, suena: g.suena !== false, calidad: g.calidad === 'alta' || g.calidad === 'ligera' ? g.calidad : 'auto', visto: g.visto === true, cuarto: g.cuarto !== false, azares: Array.isArray(g.azares) ? g.azares.filter((x: unknown) => typeof x === 'string' && leeAzar(x)).slice(0, 12) : [], gestos: { ...DEFAULT_GESTURE_BINDINGS, ...g.gestos } };
   } catch {
     return {};
   }
@@ -79,8 +84,9 @@ export const useEstudio = create<Estudio>(() => ({
   manosEstado: 'apagado',
   manosN: 0,
   cuarto: true,
-  enlace: { id: '', estado: 'apagado', conectado: false, rol: 'can_and_palette' },
-  conecta: 'telefono',
+  enlace: { id: '', estado: 'apagado', conectado: false, rol: 'can_and_palette', por: 'directo' },
+  modo: 'dedo',
+  calidad: 'auto',
   ...guardado(),
 }));
 const lee = useEstudio.getState;
@@ -89,12 +95,12 @@ export const cambia = useEstudio.setState;
 let guardando = 0;
 useEstudio.subscribe((a, b) => {
   if (enKiosko) return;
-  if (a.s === b.s && a.suena === b.suena && a.visto === b.visto && a.gestos === b.gestos && a.cuarto === b.cuarto && a.azares === b.azares) return;
+  if (a.s === b.s && a.suena === b.suena && a.calidad === b.calidad && a.visto === b.visto && a.gestos === b.gestos && a.cuarto === b.cuarto && a.azares === b.azares) return;
   clearTimeout(guardando);
   guardando = window.setTimeout(() => {
-    const { s, suena, visto, gestos, cuarto, azares } = lee();
+    const { s, suena, calidad, visto, gestos, cuarto, azares } = lee();
     try {
-      localStorage.setItem(LLAVE, JSON.stringify({ s, suena, visto, gestos, cuarto, azares }));
+      localStorage.setItem(LLAVE, JSON.stringify({ s, suena, calidad, visto, gestos, cuarto, azares }));
     } catch {
       /* ventana privada */
     }
@@ -112,12 +118,14 @@ export function monta(m: GraffitiSceneEngine | null, a: AerosolAudioEngine | nul
   audio = a;
   a?.setMuted(!lee().suena);
   m?.setOrbitMode(lee().mueve);
+  m?.ponCalidad(lee().calidad);
 }
 useEstudio.subscribe((a, b) => {
   if (a.s !== b.s) motor?.applySettings(a.s);
   // Cuando una al azar sale bien, se queda a mano para volver a ella.
   const id = a.s.assetId.slice(2);
   if (a.pieza === 'lista' && b.pieza !== 'lista' && a.s.canvasMode === 'asset3d' && leeAzar(id) && !a.azares.includes(id)) cambia({ azares: [id, ...a.azares].slice(0, 12) });
+  if (a.calidad !== b.calidad) motor?.ponCalidad(a.calidad);
   if (a.mueve !== b.mueve) motor?.setOrbitMode(a.mueve);
   if (a.suena !== b.suena) audio?.setMuted(!a.suena);
 });
@@ -213,6 +221,15 @@ export function hace(a: Accion): void {
   else if (a === 'toggle_stencil_lock') fijaPlantilla(false);
   else if (a === 'center_stencil') fijaPlantilla(true);
   else if (a === 'reset_view') motor?.resetCamera();
+}
+
+/** Lata, color, escena, gestos y ajustes como vinieron. La pieza se queda, y lo pintado también. */
+export function deFabrica(): void {
+  const { s, manos } = lee();
+  if (manos) ponManos(false);
+  const { canvasMode, assetId } = s;
+  cambia({ gestos: DEFAULT_GESTURE_BINDINGS, calidad: 'auto', suena: true, cuarto: true, mueve: false });
+  pon({ ...DEFAULT_SPRAY_SETTINGS, canvasMode, assetId });
 }
 
 export function gira(grados: number): void {

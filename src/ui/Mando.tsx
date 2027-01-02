@@ -1,8 +1,7 @@
 import { Box, Camera, Clapperboard, Crosshair, Hand, Mountain, Palette, Play, Redo2, Smartphone, SprayCan, Trash2, Undo2, Vibrate, type LucideIcon } from 'lucide-react';
-import type { DataConnection, Peer } from 'peerjs';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type PointerEvent as PE } from 'react';
 import { abreAlmacen } from '../almacen/almacen';
-import { abrePeer } from '../estudio/peer';
+import { llama, type Conexion } from '../estudio/linea';
 import { ponLang, useLang, useT } from '../i18n';
 import { enReloj } from '../kiosko/config';
 import { TuFoto, type Carta } from '../kiosko/Foto';
@@ -34,7 +33,7 @@ function useEnlace(host: string, rol: PhoneRole | null) {
   const [s, setS] = useState<SpraySettings>(DEFAULT_SPRAY_SETTINGS);
   const [h, setH] = useState<Anfitrion>({ trazos: 0, presion: 1, cine: false, manos: false });
   const [fin, setFin] = useState<Carta | 'adios' | null>(null);
-  const con = useRef<DataConnection | null>(null);
+  const con = useRef<Conexion | null>(null);
   const tocado = useRef<Partial<Record<keyof SpraySettings, number>>>({});
   const rolRef = useRef(rol);
   rolRef.current = rol;
@@ -46,19 +45,19 @@ function useEnlace(host: string, rol: PhoneRole | null) {
   useEffect(() => {
     if (host === 'demo') return;
     let vivo = true;
-    let peer: Peer | null = null;
     let reintento = 0;
     let fallas = 0;
     const conecta = () => {
-      if (!vivo || !peer || peer.destroyed || con.current?.open) return;
-      if (peer.disconnected) return void peer.reconnect();
-      const c = peer.connect(host, { reliable: true, metadata: { t: new URLSearchParams(location.search).get('t') ?? '', yo: quienSoy() } });
+      if (!vivo) return;
+      let abrio = false;
+      const c = llama(host, { t: new URLSearchParams(location.search).get('t') ?? '', yo: quienSoy() });
+      con.current = c;
       c.on('open', () => {
-        con.current = c;
+        abrio = true;
         fallas = 0;
         setEstado('listo');
         vibra(30);
-        if (rolRef.current) c.send({ type: 'role', role: rolRef.current } satisfies PeerMessage);
+        if (rolRef.current) c.send({ type: 'role', role: rolRef.current });
       });
       c.on('data', (raw) => {
         const m = raw as PeerMessage;
@@ -76,34 +75,28 @@ function useEnlace(host: string, rol: PhoneRole | null) {
         setH({ trazos: m.strokeCount, presion: m.canPressure, cine: m.replaying, manos: m.manos, kiosko: m.kiosko });
       });
       c.on('close', () => {
-        if (con.current !== c) return;
+        if (!vivo || con.current !== c) return;
         con.current = null;
-        setEstado('vuelve');
-        otra();
+        fallas++;
+        setEstado(abrio ? 'vuelve' : fallas > 1 ? 'falla' : 'busca');
+        clearTimeout(reintento);
+        reintento = window.setTimeout(conecta, Math.min(6000, 700 * fallas));
       });
     };
-    const otra = () => {
+    conecta();
+    // Al volver de otra app, se prueba ya.
+    const alVolver = () => {
+      if (document.hidden || con.current) return;
       clearTimeout(reintento);
-      if (vivo) reintento = window.setTimeout(conecta, Math.min(8000, 1200 * ++fallas));
+      conecta();
     };
-    void abrePeer().then(
-      (p) => {
-        if (!vivo) return p.destroy();
-        peer = p;
-        p.on('open', conecta);
-        p.on('error', () => {
-          if (con.current?.open) return;
-          if (fallas >= 3) setEstado('falla');
-          otra();
-        });
-      },
-      () => setEstado('falla'),
-    );
+    document.addEventListener('visibilitychange', alVolver);
     return () => {
       vivo = false;
       clearTimeout(reintento);
+      document.removeEventListener('visibilitychange', alVolver);
+      con.current?.close();
       con.current = null;
-      peer?.destroy();
     };
   }, [host]);
 

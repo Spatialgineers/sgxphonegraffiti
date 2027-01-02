@@ -1,14 +1,17 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import compression from 'compression';
 import express from 'express';
+import { ponPuente } from './servidor/puente';
 
 /**
  * El servidor de SGX-Rffiti. En producción corre compilado (server.js) y solo
  * entrega dist/. Con --previa, que es lo que corre `npm run dev`, empaqueta la
  * app al arrancar y otra vez cuando algo cambia: la vista previa de AI Studio
- * baja pocos archivos en vez de cientos sueltos. No usa llaves ni guarda nada.
+ * baja pocos archivos en vez de cientos sueltos. No usa llaves ni guarda nada. También lleva
+ * el puente entre el teléfono y la pantalla (servidor/puente.ts).
  */
 const RAIZ = process.cwd();
 const DIST = path.join(RAIZ, 'dist');
@@ -30,7 +33,7 @@ const espera = () =>
 
 const app = express();
 app.disable('x-powered-by');
-app.use(compression());
+app.use(compression({ filter: (q, r) => !q.path.startsWith('/puente') && compression.filter(q, r) }));
 app.use((_q, r, sigue) => {
   r.setHeader('X-Content-Type-Options', 'nosniff');
   r.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -51,6 +54,9 @@ app.use(
   }),
 );
 
+const servidor = createServer(app);
+ponPuente(app, servidor);
+
 app.get('*', (q, r) => {
   // Un archivo que no está contesta 404, nunca la página: así se nota lo que falta.
   if (path.extname(q.path) && q.path !== '/index.html') return void r.status(404).type('text').send('No existe');
@@ -61,7 +67,7 @@ app.get('*', (q, r) => {
   r.sendFile(path.join(DIST, 'index.html'), { cacheControl: false });
 });
 
-app.listen(PORT, '0.0.0.0', () => console.log(`SGX-Rffiti en http://localhost:${PORT}`));
+servidor.listen(PORT, '0.0.0.0', () => console.log(`SGX-Rffiti en http://localhost:${PORT}`));
 
 /* ---- la vista previa: empaqueta, y mira por fecha y peso si algo cambió ---- */
 function firma(): string {

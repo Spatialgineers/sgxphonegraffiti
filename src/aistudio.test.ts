@@ -11,7 +11,7 @@ describe('listo para AI Studio', () => {
   it('arranca con server.js, y a producción solo va lo que el servidor carga', () => {
     expect(p.scripts.start).toBe('node server.js');
     const pide = [...fs.readFileSync('server.js', 'utf8').matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]).filter((m) => !m.startsWith('node:'));
-    expect(pide.sort()).toEqual(Object.keys(p.dependencies).sort());
+    expect([...new Set(pide)].sort()).toEqual(Object.keys(p.dependencies).sort());
   });
   it('ninguna llave secreta viaja al navegador', () => {
     for (const f of archivos('.').filter((x) => /\.(ts|tsx|mjs)$/.test(x))) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/sk-ant-|VITE_\w*(KEY|TOKEN|SECRET)/);

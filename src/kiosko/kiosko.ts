@@ -1,8 +1,9 @@
-import type { DataConnection } from 'peerjs';
+import type { Conexion } from '../estudio/linea';
 import { create } from 'zustand';
 import { esDelAlmacen, DEFAULT_SPRAY_SETTINGS, type SpraySettings } from '../types/graffiti';
 import { cambia, elMotor, nombreDeObra, pon, ponManos, suena, useEstudio } from '../estudio/estudio';
 import { enmarca } from '../estudio/foto';
+import { paraElTelefono } from '../estudio/linea';
 import { abreEnlace, cuenta, despide, ponAnfitrion, sueltaTelefono } from '../estudio/telefono';
 import { ponLang } from '../i18n';
 import { AVISO, BASE, delEnlace, limpiaConfig, loQueToca, mira, type Config, type Reloj } from './config';
@@ -176,7 +177,7 @@ async function retrata(): Promise<{ blob: Blob; r: Recuerdo } | null> {
   await enmarca(out, pieza, k().cfg.evento);
   const blob = await new Promise<Blob | null>((si) => out.toBlob(si, 'image/jpeg', 0.9));
   if (!blob) return null;
-  const enlace = `${location.origin}${location.pathname}${s.canvasMode === 'asset3d' && esDelAlmacen(s.assetId) ? `?pieza=${s.assetId.slice(2)}` : ''}`;
+  const enlace = `${paraElTelefono}${s.canvasMode === 'asset3d' && esDelAlmacen(s.assetId) ? `?pieza=${s.assetId.slice(2)}` : ''}`;
   return { blob, r: { datos: await blob.arrayBuffer(), pieza, enlace: k().cfg.pase ? enlace : '', vence: Date.now() + 180000 } };
 }
 const carta = (r: Recuerdo) => ({ type: 'foto' as const, datos: r.datos, pieza: r.pieza, evento: k().cfg.evento, enlace: r.enlace });
@@ -216,7 +217,7 @@ const anfitrion = {
   get cola() {
     return k().cola;
   },
-  entra(c: DataConnection): boolean {
+  entra(c: Conexion): boolean {
     const m = (c.metadata ?? {}) as { t?: unknown; yo?: unknown; foto?: unknown };
     const t = String(m.t ?? '');
     if (m.foto) {
@@ -260,10 +261,8 @@ const anfitrion = {
 function late(): void {
   const ahora = Date.now();
   const { fase, cfg } = k();
-  if ((cfg.telefono || cfg.foto) && fase !== 'ajustes' && ['apagado', 'falla'].includes(e().enlace.estado) && ahora > proximoEnlace) {
-    proximoEnlace = ahora + 15000;
-    void abreEnlace();
-  }
+  // Si no abre, la línea vuelve a intentar sola.
+  if ((cfg.telefono || cfg.foto) && fase !== 'ajustes' && e().enlace.estado === 'apagado') abreEnlace();
   if (fase === 'espera') cuidaLaEspera(ahora);
   else if (fase === 'turno') {
     const { tele } = e();
@@ -284,7 +283,6 @@ function late(): void {
     if (!queda) aEspera();
   }
 }
-let proximoEnlace = 0;
 let pulso = 0;
 useKiosko.subscribe((a, b) => {
   if (a.queda !== b.queda || a.cfg !== b.cfg) cuenta();
@@ -309,7 +307,7 @@ async function guardia(): Promise<void> {
     if (!navigator.serviceWorker?.controller) return;
     // Lo que bajó antes de que hubiera quien guardara: la página, el código y las letras.
     const ya = performance.getEntriesByType('resource').map((r) => r.name);
-    await Promise.allSettled([...new Set([location.href, ...ya.filter((u) => /^https?:/.test(u) && !/\/health$/.test(u))])].map((u) => fetch(u)));
+    await Promise.allSettled([...new Set([location.href, ...ya.filter((u) => /^https?:/.test(u) && !/\/(health|puente)/.test(u))])].map((u) => fetch(u)));
   } catch (x) {
     console.error('Kiosko: sin guardado para cuando no haya internet', x);
   }

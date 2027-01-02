@@ -17,6 +17,7 @@ npm start        # lo que corre en producción
 - **Muro:** 17 superficies, seis de ellas de Puerto Rico (encalado, casa criolla, zinc, muralla, adoquín).
 - **Aire:** trazos que flotan.
 - **Lata:** seis válvulas, presión que baja y se recupera agitando, goteo que corre por la forma de la pieza, plantillas que se proyectan, simetría.
+- **Modos:** dedo, teléfono, manos y kiosko, todos en el botón «Modos». Idioma, imagen, sonido y ayuda, en «Ajustes».
 - **Modo kiosko, para eventos:** `?kiosko`. Turnos con reloj, pantalla de espera que se pinta sola, y la foto al teléfono de quien pintó. Cómo se monta: `KIOSKO.md`.
 - **Lugares:** los ocho escenarios del SGX Almacén (Viejo San Juan, El Barrio, La Muralla, El Batey, La Playa, La Montaña, El Yucayeque y El Cañaveral), La Plaza y el Guild Hall.
 - **Caretas y cemíes:** los del generador oficial de Brawlrikua, y con «Nueva al azar» sale una que no estaba. La semilla va en su id (`careta-azar-8231`): con la misma sale la misma, así que `?pieza=careta-azar-8231` la abre donde sea. Son diseños para un juego; no copian la careta de ningún artesano ni son piezas arqueológicas.
@@ -54,6 +55,7 @@ Atajos: `B` pinta, `V` mueve, `R` centra, `Z` / `⇧Z` deshace y rehace, `←` `
 - `npm run archivos` renueva la lista con que el build nombra lo que no le llegó a AI Studio. Corre después de añadir o quitar archivos.
 - `node herramientas/copia-almacen.mjs` renueva la copia de la lista del Almacén que se usa sin conexión.
 - `node herramientas/minis.cjs` vuelve a sacar las miniaturas de `public/mini` (necesita Playwright y `npm run dev`).
+- **El teléfono conecta de dos maneras** (`src/estudio/linea.ts`): directo, de equipo a equipo (PeerJS), y si en 2.5 segundos no abre, por el puente de nuestro servidor (`servidor/puente.ts`; WebSocket, o HTTP donde no lo dejen pasar). El puente pasa mensajes y no guarda nada.
 - Para probar el teléfono sin el servicio público de PeerJS: levanta un servidor `peer` y corre con `VITE_PEER_HOST=localhost VITE_PEER_PORT=9000`.
 
 ## Publicar

@@ -132,6 +132,7 @@ export class GraffitiSceneEngine {
   private giro = 0;
   private enCine = false;
   private lentos = 0;
+  private calidad: 'auto' | 'alta' | 'ligera' = 'auto';
   private guardaMuroEn = 0;
 
   private prefersReducedMotion = false;
@@ -1864,17 +1865,32 @@ export class GraffitiSceneEngine {
 
   /** Si el equipo no da, baja de a un escalón: primero los píxeles, después el brillo. */
   private cuidaElRitmo(dt: number) {
-    if (this.isSoftwareGl || document.hidden || dt > 0.5) return;
+    if (this.calidad !== 'auto' || this.isSoftwareGl || document.hidden || dt > 0.5) return;
     this.lentos = dt > 0.034 ? this.lentos + dt : Math.max(0, this.lentos - dt * 2);
     if (this.lentos < 2.5) return;
     this.lentos = 0;
     if (this.renderer.getPixelRatio() > 1) this.renderer.setPixelRatio(1);
-    else if (this.pasoBrillo?.enabled) {
-      this.composer!.removePass(this.pasoBrillo);
-      this.pasoBrillo.enabled = false;
-      this.pasoSimple!.enabled = true;
-      this.pasoSimple!.renderToScreen = true;
-    }
+    else this.ponBrillo(false);
+    this.onResize();
+  }
+
+  private ponBrillo(si: boolean) {
+    if (!this.composer || !this.pasoBrillo || !this.pasoSimple || this.pasoBrillo.enabled === si) return;
+    if (si) this.composer.addPass(this.pasoBrillo);
+    else this.composer.removePass(this.pasoBrillo);
+    this.pasoBrillo.enabled = si;
+    this.pasoBrillo.renderToScreen = si;
+    this.pasoSimple.enabled = !si;
+    this.pasoSimple.renderToScreen = !si;
+  }
+
+  /** Lo que escogió la persona en Ajustes. En auto, baja solo si el equipo no da. */
+  public ponCalidad(c: 'auto' | 'alta' | 'ligera') {
+    if (this.calidad === c) return;
+    this.calidad = c;
+    this.lentos = 0;
+    if (!this.isSoftwareGl) this.renderer.setPixelRatio(c === 'ligera' ? 1 : Math.min(window.devicePixelRatio, c === 'alta' ? 2 : 1.75));
+    this.ponBrillo(c !== 'ligera');
     this.onResize();
   }
 

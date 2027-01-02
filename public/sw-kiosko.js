@@ -11,7 +11,7 @@ self.addEventListener('fetch', (e) => {
   const q = e.request;
   const u = new URL(q.url);
   const mia = u.origin === location.origin;
-  if (q.method !== 'GET' || q.headers.has('range') || !(mia || DE.test(u.hostname)) || (mia && u.pathname.endsWith('/health'))) return;
+  if (q.method !== 'GET' || q.headers.has('range') || !(mia || DE.test(u.hostname)) || /\/(health|puente(\/.*)?)$/.test(u.pathname)) return;
   // La base de datos y la cuenta no pasan por aquí.
   if (/firestore|identitytoolkit|securetoken/.test(u.hostname)) return;
   // Lo de assets/ y los modelos no cambian bajo el mismo nombre mientras dura un evento.

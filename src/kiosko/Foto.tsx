@@ -1,7 +1,6 @@
 import { Share2, SprayCan } from 'lucide-react';
-import type { DataConnection, Peer } from 'peerjs';
 import { useEffect, useState } from 'react';
-import { abrePeer } from '../estudio/peer';
+import { llama } from '../estudio/linea';
 import { entrega } from '../estudio/foto';
 import type { PeerMessage } from '../types/graffiti';
 import './kiosko.css';
@@ -52,36 +51,25 @@ export default function Foto({ host }: { host: string }) {
   const [vez, setVez] = useState(0);
   useEffect(() => {
     let vivo = true;
-    let peer: Peer | null = null;
-    let c: DataConnection | null = null;
-    const cola = new URLSearchParams(location.search).get('t') ?? '';
-    const tope = window.setTimeout(() => vivo && setFalla('red'), 25000);
+    const c = llama(host, { t: new URLSearchParams(location.search).get('t') ?? '', foto: 1 });
     const acaba = (f: () => void) => {
       if (!vivo) return;
+      vivo = false;
       clearTimeout(tope);
       f();
     };
-    void abrePeer().then(
-      (p) => {
-        if (!vivo) return p.destroy();
-        peer = p;
-        p.on('error', () => acaba(() => setFalla('red')));
-        p.on('open', () => {
-          c = p.connect(host, { reliable: true, metadata: { t: cola, foto: 1 } });
-          c.on('data', (raw) => {
-            const m = raw as PeerMessage;
-            if (m?.type === 'foto') acaba(() => (setFalla(''), setCarta(m)));
-            else if (m?.type === 'adios') acaba(() => setFalla('no'));
-            c?.close();
-          });
-        });
-      },
-      () => acaba(() => setFalla('red')),
-    );
+    const tope = window.setTimeout(() => acaba(() => setFalla('red')), 30000);
+    c.on('data', (raw) => {
+      const m = raw as PeerMessage;
+      if (m?.type === 'foto') acaba(() => setCarta(m));
+      else if (m?.type === 'adios') acaba(() => setFalla('no'));
+      c.close();
+    });
+    c.on('close', () => acaba(() => setFalla('red')));
     return () => {
       vivo = false;
       clearTimeout(tope);
-      peer?.destroy();
+      c.close();
     };
   }, [host, vez]);
   return (
